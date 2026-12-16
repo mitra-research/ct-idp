@@ -6,7 +6,7 @@ type: software
 version: "1.0.0"
 date-released: "2026-01-01"
 license: Apache-2.0
-repository-code: "https://github.com/lavsendahal/ct-idp"
+repository-code: "https://github.com/mitrasilico/ct-idp"
 url: "https://huggingface.co/lavsendahal/ct-idp"
 keywords:
   - image-derived-phenotypes

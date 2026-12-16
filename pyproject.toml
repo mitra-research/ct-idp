@@ -23,5 +23,9 @@ dependencies = [
   "huggingface_hub>=0.20",
 ]
 
+[project.urls]
+Repository = "https://github.com/mitrasilico/ct-idp"
+Models = "https://huggingface.co/lavsendahal/ct-idp"
+
 [tool.setuptools.packages.find]
 where = ["src"]
