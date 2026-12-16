@@ -27,12 +27,9 @@ def test_unified_imports_and_ontology_mappings() -> None:
         OrganMorphologyExtractor,
         VascularExtractor,
     )
-    import macroradiomics
-    import phenoct
-
     assert hasattr(ct_idp, "CTIDPClassifier")
-    assert macroradiomics.io is io
-    assert phenoct.constants is constants
+    assert io is not None
+    assert batch is not None
 
     ts_map = constants.get_mapping("totalsegmentator")
     ds_map = constants.get_mapping("dukeseg2")

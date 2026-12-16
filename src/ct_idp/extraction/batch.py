@@ -1,5 +1,5 @@
 """
-Batch Processing Module for RadioPriors
+Batch Processing Module for CT-IDP
 
 Supports both single-case and parallel multi-case processing.
 """
@@ -88,8 +88,8 @@ def process_single_case(
             - error: Error message if failed
 
     Example:
-        >>> from macroradiomics.extractors import OrganMorphologyExtractor, VascularExtractor
-        >>> from macroradiomics.batch import process_single_case
+        >>> from ct_idp.extraction.extractors import OrganMorphologyExtractor, VascularExtractor
+        >>> from ct_idp.extraction.batch import process_single_case
         >>>
         >>> extractors = [
         ...     OrganMorphologyExtractor(),
@@ -229,8 +229,8 @@ def process_batch(
         or List of result dictionaries (if return_dataframe=False)
 
     Example:
-        >>> from macroradiomics.extractors import OrganMorphologyExtractor
-        >>> from macroradiomics.batch import process_batch
+        >>> from ct_idp.extraction.extractors import OrganMorphologyExtractor
+        >>> from ct_idp.extraction.batch import process_batch
         >>>
         >>> cases = [
         ...     {
@@ -375,8 +375,8 @@ def load_cases_from_csv(
         case_002,/data/images/case_002.nii.gz,/data/segs/case_002.nii.gz,/data/body/case_002.nii.gz,/data/cysts/case_002.nii.gz
 
     Example:
-        >>> from macroradiomics.batch import load_cases_from_csv, process_batch
-        >>> from macroradiomics.extractors import OrganMorphologyExtractor
+        >>> from ct_idp.extraction.batch import load_cases_from_csv, process_batch
+        >>> from ct_idp.extraction.extractors import OrganMorphologyExtractor
         >>>
         >>> # Specify exact column names from your CSV
         >>> cases = load_cases_from_csv(

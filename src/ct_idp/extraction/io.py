@@ -1,5 +1,5 @@
 """
-NIfTI I/O Module for RadioPriors
+NIfTI I/O Module for CT-IDP
 
 This module provides memory-optimized functions for loading NIfTI medical images
 and segmentation masks, with proper validation and RAS orientation handling.

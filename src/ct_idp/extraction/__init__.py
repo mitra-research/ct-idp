@@ -1,26 +1,17 @@
 """
-RadioPriors - Medical Image Feature Extraction Package
+CT-IDP 3D Quantitative Phenotype Extraction Subpackage.
 
-A Python package for extracting radiological features from CT scans with
-segmentation masks. Supports batch processing and multiple segmentation
-model mappings.
-
-Main Components:
-- Feature Extractors: Organ-specific feature extraction
-- I/O: Memory-optimized NIfTI loading
-- Constants: Segmentation label mappings
+Provides 9 specialized organ-system 3D CT phenotype extractors, memory-efficient
+RAS NIfTI loading, and multi-ontology segmentation label mappings.
 
 Usage:
-    from macroradiomics import io, constants
-    from macroradiomics.extractors import ...
-
-Version: 0.1.0
+    from ct_idp.extraction import io, constants, batch
+    from ct_idp.extraction.extractors import OrganMorphologyExtractor
 """
 
-__version__ = "0.1.0"
-__author__ = "RadioPriors Contributors"
+__version__ = "1.0.0"
+__author__ = "Lavsen Dahal"
 
-# Make main modules easily accessible
 from . import io
 from . import constants
 from . import batch

@@ -1,5 +1,5 @@
 """
-Segmentation Label Mappings for RadioPriors
+Segmentation Label Mappings for CT-IDP
 
 This module provides label ID mappings for various segmentation models.
 Supported models:
