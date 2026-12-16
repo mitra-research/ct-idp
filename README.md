@@ -1,92 +1,90 @@
 # CT-IDP: Quantitative CT Image-Derived Phenotypes
 
-Official implementation and **Live Paper** benchmark package for **CT-IDP** (*Radiology: Artificial Intelligence*), providing 3D anatomical/pathological phenotype extraction from segmented CT volumes and sparse, transparent 30-disease classification with exact per-feature log-odds attribution.
+Official scientific implementation and **MITRA Live Paper** package for **CT-IDP** (*Radiology: Artificial Intelligence*), providing 9 specialized 3D anatomical/pathological CT phenotype extractors, sparse interpretable 30-disease classification with exact additive log-odds attribution, and genuine manuscript result recomputation.
 
-- **Pretrained Weights & Normalization Stats:** [`lavsendahal/ct-idp`](https://huggingface.co/lavsendahal/ct-idp) (`merlin-30d-v2`)
-- **Segmentation Backends:** `totalsegmentator` (default for exact Live Paper reproduction), `dukeseg2` (`117/117` mapped from unified 500-structure SNOMED-CT ontology), or custom CSV (`id,organ_name`).
-
----
-
-## Verified MERLIN Live Paper Benchmark (`n = 5,082` Official Test Split)
-
-Split file `splits/test_ids.txt` SHA-256: `65c040c828c0008f6902496e30da63a9588a62cc2cd6eef6d0a89fce495c84b2`
-
-| Variant | Segmentation Backend (Published) | Findings | Test Macro-AUROC (`n = 5,082`) | Attribution |
-| :--- | :--- | :---: | :---: | :--- |
-| **`merlin-30d-v2`** | TotalSegmentator v2 (`117` classes + body + cysts) | `30` | **`0.8444`** (`0.844411`) | Exact additive log-odds (`mL`, `mm`, `HU`) |
+- **GitHub Repository:** [`mitrasilico/ct-idp`](https://github.com/mitrasilico/ct-idp) (`Apache-2.0`)
+- **Bundled Model Variant:** `merlin-30d-v2` (`120 KB` aggregate linear coefficients + MERLIN training z-score normalization statistics; zero patient data, works 100% offline out-of-the-box).
+- **Published Segmentation Configuration:** `TotalSegmentator >= 2.5.0` (`task="total"` at `1.5 mm` [117 structures] + `task="body"` at `6.0 mm` + `task="kidney_cysts"` at `1.5 mm`, all `Apache-2.0`).
 
 ---
 
-## Repository Structure
+## Verified Scientific Benchmarks (Live Model Inference + 2,000-Resample Bootstrap)
 
-```text
-ct-idp/
-├── pyproject.toml                  # Installable package (`pip install -e .`)
-├── CITATION.cff                    # Citation metadata
-├── mitra.yaml                      # MITRA v1.2 scientific contract
-├── configs/                        # Dataset configs, elastic-net hyperparams & model_registry.yaml
-├── splits/                         # Official MERLIN train (15,175) / val (5,018) / test (5,082) IDs
-├── src/ct_idp/
-│   ├── extraction/                 # 9 specialized 3D CT phenotype extractors + ontology mappings
-│   ├── classification/             # 3-stage correlation pruning + 5-fold elastic-net CV pipeline
-│   └── hub.py                      # HuggingFace Hub & local pretrained classifier + case explainer
-├── scripts/
-│   ├── extract_phenotypes.py       # Single-CT or parallel CSV batch 3D phenotype extraction
-│   ├── infer.py                    # End-to-end or table-based 30-disease prediction & attribution
-│   ├── verify_live_paper.py        # 1-command MERLIN n=5,082 cryptographic benchmark reproduction
-│   ├── train_cv.py                 # Full 3-stage elastic-net CV training entrypoint
-│   └── push_to_hub.py              # Stage & publish clean weights to HuggingFace Hub
-└── tests/                          # Contract, ontology mapping & pretrained weight unit tests
+| Evaluation Cohort | Prespecified Findings | Evaluable Exams | Macro-AUROC (95% CI) | Macro-AP | Reproducibility Status |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Stanford MERLIN** *(Manuscript Table 3)* | `22` | `5,082` (`SHA-256: 65c040c8...`) | **`0.897`** (`0.8965`) | **`0.713`** | Recomputable via `recompute_cohort_evaluation` (DUA-gated data) |
+| **Stanford MERLIN** *(Full Modeled Set)* | `30` | `5,082` (`SHA-256: 65c040c8...`) | **`0.8444`** (`0.844411`) | `0.586` | Recomputable via `recompute_cohort_evaluation` (DUA-gated data) |
+| **AMOS-MM / FLARE24** *(External Test)* | `8` | `1,107` | **`0.780`** (`0.763–0.797`) | **`0.399`** | Recomputable out-of-the-box from public benchmark (`CC-BY-NC-SA 4.0`) |
+| **Private Institutional** *(External Test)* | `21` | `1,487` / `2,000` | `0.877` (`0.864–0.889`) | `0.760` | Historical institutional audit (patient-level artifacts non-redistributable) |
+
+---
+
+## Installation
+
+```bash
+# Core package: Mode 1 (precomputed features) + Mode 2 (CT + masks) + Reproducibility
+pip install ".[parquet]"
+
+# Optional full Raw-CT mode (installs PyTorch + TotalSegmentator >= 2.5.0)
+pip install ".[parquet,raw-ct]"
 ```
 
 ---
 
-## Installation & Quickstart
+## Three Standalone Inference Entry Points
 
-```bash
-pip install -e .
-```
-
-### 1. Direct End-to-End Inference on a New CT Scan
-```bash
-# Default published configuration (TotalSegmentator v2 masks)
-python scripts/infer.py \
-  --ct scan.nii.gz \
-  --seg totalseg_multilabel.nii.gz \
-  --body body.nii.gz \
-  --output predictions.csv \
-  --explain-json explanations.json
-
-# Future / experimental configuration using DukeSeg 2.0 masks (multilabel NIfTI or output directory)
-python scripts/infer.py \
-  --ct scan.nii.gz \
-  --seg dukeseg2_masks_dir/ \
-  --segmentation-type dukeseg2 \
-  --output predictions.csv
-```
-
-### 2. Batch Phenotype Extraction + Python API
-```bash
-python scripts/extract_phenotypes.py \
-  --cases-csv cases.csv \
-  --segmentation-type totalsegmentator \
-  --n-jobs 8 \
-  --output features.parquet
-```
-
+### 1. Precomputed Quantitative Features $\rightarrow$ Disease Predictions (~2 ms CPU)
 ```python
-import pandas as pd
-from ct_idp import CTIDPClassifier
+from ct_idp import predict_from_features
 
-clf = CTIDPClassifier.from_pretrained("lavsendahal/ct-idp", variant="merlin-30d-v2")
-features_df = pd.read_parquet("features.parquet").set_index("case_id")
-probs = clf.predict_proba(features_df)
-explanation = clf.explain_case(features_df.iloc[0], disease="hepatomegaly", top_k=5)
+result = predict_from_features("features.parquet", disease_subset="all_30", top_k_contributors=5)
+case0 = result["cases"][0]
+print(case0["manuscript_22_probabilities"]["hepatomegaly"])
+print(case0["explanations"]["hepatomegaly"]["top_contributors"])
+```
+```bash
+ct-idp-infer --mode features --features features.parquet --output-json predictions.json --output-csv predictions.csv
 ```
 
-### 3. Reproduce the Published MERLIN Live Paper Table (`n = 5,082`)
+### 2. CT NIfTI + Compatible Segmentation Masks $\rightarrow$ Features $\rightarrow$ Predictions (CPU)
+```python
+from ct_idp import predict_from_ct_and_masks
+
+result = predict_from_ct_and_masks(
+    ct_path="scan.nii.gz",
+    organ_seg_path="totalseg_total.nii.gz",
+    body_mask_path="totalseg_body.nii.gz",
+    kidney_cyst_mask_path="totalseg_kidney_cysts.nii.gz",
+)
+```
 ```bash
-python scripts/verify_live_paper.py \
-  --features /path/to/merlin/features_combined.parquet \
-  --labels /path/to/merlin/zero_shot_findings_disease_cls.csv
+ct-idp-infer --mode masks --ct scan.nii.gz --seg totalseg_total.nii.gz --body totalseg_body.nii.gz --cysts totalseg_kidney_cysts.nii.gz --output-json result.json
+```
+
+### 3. Raw CT NIfTI $\rightarrow$ TotalSegmentator $\rightarrow$ Features $\rightarrow$ Predictions (GPU Recommended)
+```python
+from ct_idp import predict_from_raw_ct
+
+result = predict_from_raw_ct(ct_path="scan.nii.gz", device="gpu", totalseg_fast=False)
+```
+```bash
+ct-idp-infer --mode raw-ct --ct scan.nii.gz --device gpu --output-json result.json
+```
+
+---
+
+## Genuine Scientific Result Recomputation
+
+```bash
+# 1. Recompute Manuscript Table S8 model sparsity & active feature weights (zero dataset needed)
+ct-idp-reproduce --task sparsity --output-json sparsity_s8.json
+
+# 2. Recompute Manuscript Table 3 AMOS-MM external validation (n=1,107, 8 findings, 2,000 bootstraps)
+ct-idp-reproduce --task amos --features amos_mm_active_features.parquet --labels amos_mm_labels_8d.csv --output-json amos_table3.json
+
+# 3. Recompute Manuscript Figure 3D AMOS renal-cyst bilateral volume stratification
+ct-idp-reproduce --task amos-renal-cyst --features amos_mm_active_features.parquet --labels amos_mm_labels_8d.csv --output-json amos_fig3d.json
+
+# 4. Recompute Manuscript Table 3 MERLIN internal test split (n=5,082, 22 findings, SHA-256 verified)
+ct-idp-reproduce --task merlin-22 --features merlin_features.parquet --labels zero_shot_findings_disease_cls.csv --split-ids splits/test_ids.txt --output-json merlin_table3.json
 ```

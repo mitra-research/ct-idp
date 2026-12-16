@@ -7,7 +7,7 @@ name = "ct-idp"
 version = "1.0.0"
 description = "CT-IDP: Quantitative CT Image-Derived Phenotyping and Sparse Interpretable Disease Classification"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 authors = [
   {name = "Lavsen Dahal", email = "ld258@duke.edu"}
@@ -20,12 +20,28 @@ dependencies = [
   "nibabel>=5.0",
   "pandas>=2.0",
   "pyyaml>=6.0",
+  "tqdm>=4.65",
   "huggingface_hub>=0.20",
 ]
 
+[project.optional-dependencies]
+parquet = ["pyarrow>=14.0"]
+raw-ct = ["TotalSegmentator>=2.5.0", "torch>=2.1"]
+dev = ["pytest>=8.0", "pyarrow>=14.0"]
+
+[project.scripts]
+ct-idp-infer = "ct_idp.cli:main_infer"
+ct-idp-reproduce = "ct_idp.cli:main_reproduce"
+
 [project.urls]
 Repository = "https://github.com/mitrasilico/ct-idp"
-Models = "https://huggingface.co/lavsendahal/ct-idp"
+Models = "https://huggingface.co/mitrasilico/ct-idp"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+ct_idp = [
+  "artifacts/**/*.json",
+  "extraction/configs/*.json",
+]

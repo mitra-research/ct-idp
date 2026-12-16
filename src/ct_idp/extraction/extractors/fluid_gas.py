@@ -70,6 +70,7 @@ class FluidGasExtractor(BaseFeatureExtractor):
         self.gas_organ_ids = []
         self.bone_ids = []
         self.lung_ids = []
+        self.muscle_ids = []
 
     def get_required_organs(self) -> List[str]:
         """
@@ -100,6 +101,7 @@ class FluidGasExtractor(BaseFeatureExtractor):
             Dictionary of features
         """
         self.validate_inputs(image_data, masks, spacing, mapping)
+        self.mapping = mapping
 
         seg = self._check_required_mask(masks, "organ_seg")
         body_mask = self._check_required_mask(masks, "body")
@@ -146,6 +148,27 @@ class FluidGasExtractor(BaseFeatureExtractor):
         # --- 3. FLUID (Ascites / Effusion) ---
         z_diaphragm = self._find_diaphragm_level(seg)
 
+        # Fluid HU range: -10 to 30
+        fluid_hu = (image_data > -10.0) & (image_data < 30.0)
+
+        # --- Body-wall shell exclusion ---
+        # Erode body mask by ~15mm to exclude skin, subcutaneous fat, and muscle layer
+        avg_spacing_mm = float(spacing[0] + spacing[1] + spacing[2]) / 3.0
+        wall_iters = max(1, int(round(15.0 / max(avg_spacing_mm, 1e-3))))
+        eroded_body = ndimage.binary_erosion(body, iterations=wall_iters)
+        body_wall_shell = body & ~eroded_body
+
+        # --- Free-fluid candidate mask for ascites ---
+        # Exclude: solid organs, bones, gas organs, labeled muscles, body-wall shell
+        muscle_mask = np.isin(seg, self.muscle_ids)
+        free_fluid_candidate = (
+            eroded_body
+            & ~solid_or_bone
+            & ~gas_org
+            & ~muscle_mask
+            & ~body_wall_shell
+        )
+
         if z_diaphragm > 0:
             # ================================================================
             # RAS-CORRECT: Split along Z axis (axis 2), NOT axis 0!
@@ -153,27 +176,43 @@ class FluidGasExtractor(BaseFeatureExtractor):
             # ABDOMEN = LOW Z (below diaphragm, toward feet)
             # ================================================================
 
-            # Thorax ROI: Z > diaphragm level (superior to diaphragm)
+            # Thorax ROI for effusion: use original cavity_mask (effusion sits near lung base)
             thorax_roi = cavity_mask.copy()
             thorax_roi[:, :, :z_diaphragm] = False  # Zero out INFERIOR (low Z)
 
-            # Abdomen ROI: Z <= diaphragm level (inferior to diaphragm)
-            abdomen_roi = cavity_mask.copy()
-            abdomen_roi[:, :, z_diaphragm:] = False  # Zero out SUPERIOR (high Z)
-
-            # Fluid HU range: -10 to 30
-            fluid_hu = (image_data > -10.0) & (image_data < 30.0)
+            # Abdomen ROI for ascites: use tighter free_fluid_candidate mask
+            abdomen_candidate = free_fluid_candidate.copy()
+            abdomen_candidate[:, :, z_diaphragm:] = False  # Zero out SUPERIOR (high Z)
 
             effusion_vox = fluid_hu & thorax_roi
-            ascites_vox = fluid_hu & abdomen_roi
-
             eff_vol = float(np.count_nonzero(effusion_vox) * voxel_vol_mm3 / 1000.0)
-            asc_vol = float(np.count_nonzero(ascites_vox) * voxel_vol_mm3 / 1000.0)
-
             features["pleural_effusion_volume_cc"] = eff_vol
-            features["ascites_volume_cc"] = asc_vol
 
-            # Global fluid ratio
+            # --- Connected-component filtering for ascites ---
+            ascites_candidates = fluid_hu & abdomen_candidate
+            min_component_voxels = max(1, int(5000.0 / voxel_vol_mm3))  # 5cc minimum
+
+            labeled_array, num_components = ndimage.label(ascites_candidates)
+            component_sizes = ndimage.sum(
+                ascites_candidates, labeled_array, range(1, num_components + 1)
+            )
+
+            # Keep only components above minimum size
+            ascites_mask = np.zeros_like(ascites_candidates)
+            largest_cc_voxels = 0
+            for comp_idx, comp_size in enumerate(component_sizes):
+                if comp_size >= min_component_voxels:
+                    ascites_mask |= (labeled_array == (comp_idx + 1))
+                if comp_size > largest_cc_voxels:
+                    largest_cc_voxels = comp_size
+
+            asc_vol = float(np.count_nonzero(ascites_mask) * voxel_vol_mm3 / 1000.0)
+            largest_cc_vol = float(largest_cc_voxels * voxel_vol_mm3 / 1000.0)
+
+            features["ascites_volume_cc"] = asc_vol
+            features["ascites_largest_component_cc"] = largest_cc_vol
+
+            # Global fluid ratio (coarse proxy — uses broader cavity mask)
             total_fluid = eff_vol + asc_vol
             features["global_fluid_ratio"] = float(total_fluid / body_volume_cc)
 
@@ -277,6 +316,19 @@ class FluidGasExtractor(BaseFeatureExtractor):
             if name in name_to_id
         ]
 
+        # Muscles (body-wall tissue — exclude from ascites candidate mask)
+        muscle_names = [
+            "gluteus_maximus_left", "gluteus_maximus_right",
+            "gluteus_medius_left", "gluteus_medius_right",
+            "gluteus_minimus_left", "gluteus_minimus_right",
+            "autochthon_left", "autochthon_right",
+            "iliopsoas_left", "iliopsoas_right",
+        ]
+        self.muscle_ids = [
+            name_to_id[name] for name in muscle_names
+            if name in name_to_id
+        ]
+
     def _find_diaphragm_level(self, seg: np.ndarray) -> int:
         """
         Find approximate diaphragm level (Z index) to separate thorax from abdomen.
@@ -293,21 +345,12 @@ class FluidGasExtractor(BaseFeatureExtractor):
         Returns:
             Z index of diaphragm, or 0 if cannot be determined
         """
-        # Try to get liver ID from current mapping
+        # Get liver ID from mapping
         liver_coords = None
-        for label_id, organ_name in self.mapping.items() if hasattr(self, 'mapping') else []:
+        for label_id, organ_name in self.mapping.items():
             if organ_name == "liver":
                 liver_coords = np.where(seg == label_id)
                 break
-
-        # If mapping not available, search for liver in typical range
-        if liver_coords is None:
-            # Try common liver label IDs
-            for liver_id in [1, 21, 55]:  # Common IDs in different mappings
-                coords = np.where(seg == liver_id)
-                if coords[0].size > 1000:  # Likely liver if > 1000 voxels
-                    liver_coords = coords
-                    break
 
         lung_coords = None
         if len(self.lung_ids) > 0:
@@ -335,6 +378,7 @@ class FluidGasExtractor(BaseFeatureExtractor):
             "total_body_volume_cc": 0.0,
             "free_air_volume_cc": 0.0,
             "ascites_volume_cc": 0.0,
+            "ascites_largest_component_cc": 0.0,
             "pleural_effusion_volume_cc": 0.0,
             "global_fluid_ratio": 0.0,
             "subcutaneous_fat_mean_hu": -100.0,

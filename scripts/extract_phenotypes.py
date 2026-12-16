@@ -11,31 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from ct_idp.extraction.batch import load_cases_from_csv, process_batch, process_single_case
 from ct_idp.extraction.constants import get_mapping, load_mapping_from_csv
-from ct_idp.extraction.extractors import (
-    AppendixExtractor,
-    BoneExtractor,
-    BowelExtractor,
-    CardiothoracicExtractor,
-    FluidGasExtractor,
-    HepatobiliaryExtractor,
-    KidneyExtractor,
-    OrganMorphologyExtractor,
-    VascularExtractor,
-)
+from ct_idp.inference import build_published_extractors
 
 
 def default_extractors() -> list:
-    return [
-        OrganMorphologyExtractor(),
-        CardiothoracicExtractor(),
-        HepatobiliaryExtractor(),
-        VascularExtractor(),
-        BowelExtractor(),
-        FluidGasExtractor(),
-        BoneExtractor(),
-        KidneyExtractor(),
-        AppendixExtractor(),
-    ]
+    return build_published_extractors(fast_mode=True)
 
 
 def main() -> None:
