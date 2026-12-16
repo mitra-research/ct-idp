@@ -1,0 +1,61 @@
+# Hyperparameters Configuration
+# These settings control the ML pipeline behavior.
+
+# =============================================================================
+# Correlation Pruning (Stage 0)
+# =============================================================================
+correlation_pruning:
+  # Features with abs(correlation) > threshold will be pruned
+  # Keep the first feature in each correlated pair
+  threshold: 0.95
+
+# =============================================================================
+# Cross-Validation Feature Selection (Stage 1)
+# =============================================================================
+cv_selection:
+  # Number of CV folds
+  n_splits: 5
+
+  # Features must be selected in at least this fraction of folds to be kept
+  # e.g., 0.6 means feature must be selected in 3/5 folds
+  selection_frequency_threshold: 0.6
+
+  # Minimum number of features to keep per disease (even if freq < threshold)
+  min_features: 3
+
+  # Metric for hyperparameter selection: "val_ap" (average precision) or "val_auc"
+  selection_metric: val_ap
+
+# =============================================================================
+# Elastic Net Logistic Regression
+# =============================================================================
+elastic_net:
+  # Regularization strength grid (smaller C = stronger regularization)
+  C_grid: [0.001, 0.01, 0.1, 1.0]
+
+  # L1/L2 mix ratio grid (0=Ridge, 1=Lasso, between=ElasticNet)
+  # 0.1 = mostly L2 (handles correlated features)
+  # 0.9 = mostly L1 (produces sparse models)
+  l1_ratio_grid: [0.1, 0.5, 0.9]
+
+  # Solver settings
+  solver: saga
+  max_iter: 20000
+  tol: 0.01  # Looser tolerance for faster convergence (warnings suppressed)
+
+  # Handle class imbalance
+  class_weight: balanced
+
+  # Random seed for reproducibility
+  random_state: 25
+
+# =============================================================================
+# Normalization
+# =============================================================================
+normalization:
+  # Method: "zscore" (x - mean) / std
+  method: zscore
+
+  # How to handle missing values after normalization
+  # "mean" = impute with 0 in z-space (equivalent to mean imputation)
+  imputation: mean

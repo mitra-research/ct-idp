@@ -1,0 +1,40 @@
+# Duke Dataset Configuration (EXAMPLE - update paths before using)
+# This shows how to configure Duke as an independent test set using Merlin's stats
+
+name: duke
+description: "Duke CT radiomics dataset"
+
+# Mode: independent_test means this dataset is ONLY used for evaluation
+# It will NOT compute its own feature stats or train models
+mode: development        #development | independent_test
+
+# Parent dataset: Which dataset's feature_stats.json to use for normalization
+# Options:
+#   - merlin: Use Merlin's stats (common for cross-dataset generalization)
+#   - some_other_dataset: Use another dataset's stats
+# The parent must have mode=development and have been run first to generate stats
+parent_dataset: merlin    # null  | merlin | duke 
+
+# Data paths
+paths:
+  features_parquet: /scratch/railabs/ld258/output/ct_triage/phenoct/duke/features_v2/features_combined.parquet
+  labels_csv: /scratch/railabs/ld258/output/ct_triage/phenoct/duke/duke_disease_labels_consensus.csv
+
+  # Train/val/test splits (70/15/15)
+  splits_dir: /scratch/railabs/ld258/output/ct_triage/phenoct/duke/splits
+  # Output directory for Duke-specific results
+  runs_dir: /scratch/railabs/ld258/output/ct_triage/phenoct/duke/output/ml_runs_v2/
+
+# Schema configuration
+schema:
+  case_id_column: case_id
+  label_positive: 1
+  label_negative: 0
+  label_uncertain: -1
+
+# Disease configuration
+# For independent_test mode, this can either be:
+#   1. Duke-specific config (if Duke has different diseases)
+#   2. Same as parent (use parent's disease config)
+# If using parent's config, the pipeline will automatically use parent's disease_config
+disease_config: disease_configs/duke/disease_config.py  # null means use parent's disease config

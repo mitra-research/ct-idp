@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ct-idp"
+version = "1.0.0"
+description = "CT-IDP: Quantitative CT Image-Derived Phenotyping and Sparse Interpretable Disease Classification"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "Apache-2.0"}
+authors = [
+  {name = "Lavsen Dahal", email = "ld258@duke.edu"}
+]
+dependencies = [
+  "numpy>=1.23",
+  "scipy>=1.10",
+  "scikit-image>=0.20",
+  "scikit-learn>=1.3",
+  "nibabel>=5.0",
+  "pandas>=2.0",
+  "pyyaml>=6.0",
+  "huggingface_hub>=0.20",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

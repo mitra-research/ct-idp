@@ -1,0 +1,54 @@
+# --- Python & Packaging ---
+__pycache__/
+*.py[cod]
+*.so
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Medical Imaging & Patient Data (NEVER commit) ---
+*.nii
+*.nii.gz
+*.dcm
+*.dicom
+*.mha
+*.nrrd
+*.parquet
+
+# --- Model Checkpoints & Large Bundles (stored on HuggingFace Hub / scratch) ---
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.pkl
+*.joblib
+*.npy
+*.npz
+*.zip
+*.tar.gz
+
+# --- Secrets & Credentials (NEVER commit) ---
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*credential*
+*token*
+
+# --- Manuscript & Paper Scripts (managed via Google Drive + MITRA, excluded from code Git) ---
+/paper/
+
+# --- Cluster Logs & Runtime Outputs ---
+*.log
+*.out
+*.err
+logs/
+outputs/
+runs/
+.DS_Store

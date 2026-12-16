@@ -1,0 +1,19 @@
+name: amos
+description: "AMOS CT dataset - independent test using Merlin trained models"
+
+mode: independent_test
+
+parent_dataset: merlin
+
+paths:
+  features_parquet: /scratch/railabs/ld258/output/ct_triage/phenoct/amos/features_v2/features_combined.parquet
+  labels_csv: /scratch/railabs/ld258/output/ct_triage/phenoct/amos/amos_labels_harmonized_to_merlin.csv
+  runs_dir: /scratch/railabs/ld258/output/ct_triage/phenoct/amos/ml_runs/
+
+schema:
+  case_id_column: case_id
+  label_positive: 1
+  label_negative: 0
+  label_uncertain: -1
+
+disease_config: disease_configs/amos/disease_config.py

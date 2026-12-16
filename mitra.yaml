@@ -1,0 +1,52 @@
+schema_version: "1.2"
+metrics:
+  - id: merlin_test_macro_auroc
+    name: MERLIN 30-Disease Internal Test Macro-AUROC (n=5,082)
+    direction: maximize
+    unit: "AUROC"
+    is_primary: true
+    acceptance_criteria: ">= 0.84 macro-AUROC using purely interpretable sparse physical CT-IDP phenotypes"
+    dimensions: [cohort, variant]
+  - id: duke_external_macro_auroc
+    name: Duke External Zero-Shot Macro-AUROC (n=2,000)
+    direction: maximize
+    unit: "AUROC"
+    dimensions: [cohort, variant]
+  - id: amos_external_macro_auroc
+    name: AMOS External Zero-Shot Macro-AUROC (n=1,107)
+    direction: maximize
+    unit: "AUROC"
+    dimensions: [cohort, variant]
+exposed_views:
+  - title: CT-IDP Living Status (PROJECT_STATE.md)
+    view_kind: artifact
+    description: Unified codebase status, HuggingFace release registry, and verified MERLIN/Duke/AMOS benchmarks
+    location: PROJECT_STATE.md
+  - title: CT-IDP HuggingFace Model Registry
+    view_kind: artifact
+    description: Local and HuggingFace Hub (lavsendahal/ct-idp) weight mapping
+    location: configs/model_registry.yaml
+sandbox_verbs:
+  - id: stage_hf_bundle
+    description: Stage verified CT-IDP model_weights.json, feature_stats.json, and model card for HuggingFace Hub
+    command_template: "python scripts/push_to_hub.py --export-dir /scratch/railabs/ld258/hf_releases/ct-idp"
+    requires_compute_node: false
+  - id: run_unit_tests
+    description: Verify CT-IDP extractors, backward-compatibility shims, and pretrained weight loading
+    command_template: "pytest tests/test_ct_idp_contract.py -v"
+    requires_compute_node: false
+sanity_gates:
+  - id: zero_phi_weights_and_exports
+    gate_kind: invariant
+    rubric: "Published model_weights.json and feature_stats.json contain only aggregate z-score statistics and linear coefficients with zero patient identifiers or clinical report text"
+    hard_fail: true
+  - id: train_only_zscore_imputation
+    gate_kind: invariant
+    rubric: "External Duke and AMOS inference must standardize features strictly with frozen MERLIN training means/SDs and mean-impute missing features to z=0"
+    hard_fail: true
+outcomes:
+  - outcome_type: quantitative_result
+    title: Sparse interpretable CT-IDP phenotypes achieve 0.8444 30-disease macro-AUROC on MERLIN with exact log-odds attribution
+    summary: Elastic-net CV feature selection over 9 physical 3D organ extractors delivers transparent per-feature disease attribution (e.g., 0.9363 hepatomegaly AUROC) and transfers zero-shot to Duke (n=2,000) and AMOS (n=1,107).
+    evidence_ref: PROJECT_STATE.md
+    validation_status: verified

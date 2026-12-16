@@ -1,0 +1,15 @@
+# CT-IDP Model Weights Registry (MITRA & HuggingFace Hub)
+huggingface_repo: "lavsendahal/ct-idp"
+local_release_dir: "/scratch/railabs/ld258/hf_releases/ct-idp"
+
+variants:
+  merlin-30d-v2:
+    hf_subpath: "merlin-30d-v2"
+    local_weights: "/scratch/railabs/ld258/output/ct_triage/phenoct/merlin/ml_runs/v2/model_weights.json"
+    local_feature_stats: "/scratch/railabs/ld258/output/ct_triage/phenoct/merlin/ml_runs/v2/feature_stats.json"
+    merlin_test_macro_auroc: 0.8444
+    n_diseases: 30
+  merlin-ascites-v1:
+    hf_subpath: "merlin-ascites-v1"
+    local_weights: "/scratch/railabs/ld258/output/ct_triage/phenoct/merlin/ml_runs_ascites/v1/model_weights.json"
+    local_feature_stats: "/scratch/railabs/ld258/output/ct_triage/phenoct/merlin/ml_runs_ascites/v1/feature_stats.json"

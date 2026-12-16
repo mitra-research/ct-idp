@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use MacroRadiomics in your research, please cite it using the metadata below."
+title: "MacroRadiomics"
+abstract: "A Python package for extracting comprehensive radiological features from CT scans
+  with organ segmentation masks. Provides 9 specialized feature extractors covering organ
+  morphology, cardiothoracic, hepatobiliary, vascular, bowel, fluid/gas, bone, kidney,
+  and appendix measurements. Designed for machine learning pipelines requiring detailed
+  anatomical and pathological measurements."
+type: software
+version: "1.0.0"
+date-released: "2025-01-01"
+license: Apache-2.0
+repository-code: "https://github.com/macro-radiomics/macro-radiomics"
+url: "https://github.com/macro-radiomics/macro-radiomics"
+keywords:
+  - radiomics
+  - CT
+  - computed tomography
+  - organ segmentation
+  - medical imaging
+  - feature extraction
+  - machine learning
+  - radiology
+authors:
+  - family-names: Dahal
+    given-names: Lavsen
+    orcid: "https://orcid.org/0000-0002-8991-759X"
+    affiliation: "Center for Virtual Imaging Trials, Department of Radiology, Duke University"
