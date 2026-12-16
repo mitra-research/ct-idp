@@ -26,7 +26,9 @@ dependencies = [
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=14.0"]
+vit = ["torch>=2.1", "transformers>=4.56.0", "safetensors>=0.4.0"]
 raw-ct = ["TotalSegmentator>=2.5.0", "torch>=2.1"]
+all = ["pyarrow>=14.0", "TotalSegmentator>=2.5.0", "torch>=2.1", "transformers>=4.56.0", "safetensors>=0.4.0"]
 dev = ["pytest>=8.0", "pyarrow>=14.0"]
 
 [project.scripts]

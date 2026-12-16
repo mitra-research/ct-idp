@@ -418,3 +418,134 @@ def recompute_model_sparsity_summary(
         "manuscript_22_min_max_nonzero_features": [int(min(m22_nonzero_counts)), int(max(m22_nonzero_counts))],
         "per_disease": per_disease,
     }
+
+
+def recompute_paired_ct_idp_vs_dinov3(
+    labels_path: Union[str, Path],
+    dinov3_predictions_path: Union[str, Path],
+    features_path: Optional[Union[str, Path]] = None,
+    ct_idp_predictions_path: Optional[Union[str, Path]] = None,
+    diseases: Optional[Sequence[str]] = None,
+    split_ids_path: Optional[Union[str, Path]] = None,
+    expected_split_sha256: Optional[str] = None,
+    model_source: Optional[Union[str, Path]] = None,
+    variant: str = "merlin-30d-v2",
+    n_boot: int = 2000,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """
+    Genuinely recompute the Manuscript Table 3 / Table S6 paired percentile bootstrap comparison
+    between Quantitative `CT-IDP` and End-to-End `DINOv3 ViT-B/16` (`CT-IDP minus DINOv3`),
+    sampling identical case indices for both models within each finding across `n_boot` resamples.
+    """
+    if (features_path is None) == (ct_idp_predictions_path is None):
+        raise ValueError("Provide exactly one of `features_path` (live CT-IDP inference) or `ct_idp_predictions_path`.")
+
+    labels_df = _load_table_indexed(labels_path)
+    vit_df = _load_table_indexed(dinov3_predictions_path)
+
+    split_sha: Optional[str] = None
+    if split_ids_path is not None:
+        sp = Path(split_ids_path)
+        split_sha = hashlib.sha256(sp.read_bytes()).hexdigest()
+        if expected_split_sha256 and split_sha != expected_split_sha256:
+            raise ValueError(f"Split SHA-256 mismatch: got {split_sha}, expected {expected_split_sha256}")
+        target_ids = [line.strip() for line in sp.read_text(encoding="utf-8").splitlines() if line.strip()]
+    else:
+        target_ids = list(labels_df.index)
+
+    disease_list = list(diseases) if diseases is not None else list(MANUSCRIPT_22_DISEASES)
+
+    if features_path is not None:
+        feats_df = _load_table_indexed(features_path)
+        common_ids = [cid for cid in target_ids if cid in feats_df.index and cid in labels_df.index and cid in vit_df.index]
+        clf = CTIDPClassifier.from_pretrained(repo_or_dir=model_source, variant=variant)
+        q_df = clf.predict_proba(feats_df.loc[common_ids], diseases=disease_list)
+        comp_kind = "live_ct_idp_vs_frozen_dinov3_paired_bootstrap"
+    else:
+        p_df = _load_table_indexed(ct_idp_predictions_path)  # type: ignore[arg-type]
+        common_ids = [cid for cid in target_ids if cid in p_df.index and cid in labels_df.index and cid in vit_df.index]
+        col_map = {c[:-5]: c for c in p_df.columns if c.endswith("_prob")}
+        q_df = pd.DataFrame(
+            {d: p_df.loc[common_ids, col_map.get(d, d)] for d in disease_list if (d in p_df.columns or d in col_map)},
+            index=common_ids,
+        )
+        comp_kind = "frozen_prediction_paired_bootstrap"
+
+    paired_data: List[Tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
+    per_disease: Dict[str, Any] = {}
+    for d in disease_list:
+        if d not in labels_df.columns or d not in q_df.columns or d not in vit_df.columns:
+            continue
+        y = pd.to_numeric(labels_df.loc[common_ids, d], errors="coerce").to_numpy(dtype=np.float64)
+        q = pd.to_numeric(q_df.loc[common_ids, d], errors="coerce").to_numpy(dtype=np.float64)
+        v = pd.to_numeric(vit_df.loc[common_ids, d], errors="coerce").to_numpy(dtype=np.float64)
+        ok = np.isfinite(y) & np.isfinite(q) & np.isfinite(v) & np.isin(y, [0.0, 1.0])
+        yv, qv, vv = y[ok], q[ok], v[ok]
+        if np.sum(yv == 1.0) < 3 or np.sum(yv == 0.0) < 3:
+            continue
+        paired_data.append((d, yv, qv, vv))
+        q_auc = float(roc_auc_score(yv, qv))
+        v_auc = float(roc_auc_score(yv, vv))
+        q_ap = float(average_precision_score(yv, qv))
+        v_ap = float(average_precision_score(yv, vv))
+        per_disease[d] = {
+            "display_name": DISPLAY_NAMES.get(d, d),
+            "n_evaluable_paired": int(len(yv)),
+            "n_pos": int(np.sum(yv == 1.0)),
+            "ct_idp_auroc": round(q_auc, 6),
+            "dinov3_auroc": round(v_auc, 6),
+            "delta_auroc_ct_idp_minus_dinov3": round(q_auc - v_auc, 6),
+            "ct_idp_ap": round(q_ap, 6),
+            "dinov3_ap": round(v_ap, 6),
+            "delta_ap_ct_idp_minus_dinov3": round(q_ap - v_ap, 6),
+        }
+
+    ct_macro_auc = float(np.mean([per_disease[d]["ct_idp_auroc"] for d, _, _, _ in paired_data]))
+    vit_macro_auc = float(np.mean([per_disease[d]["dinov3_auroc"] for d, _, _, _ in paired_data]))
+    delta_auc_pt = float(np.mean([roc_auc_score(y, q) - roc_auc_score(y, v) for _, y, q, v in paired_data]))
+    ct_macro_ap = float(np.mean([per_disease[d]["ct_idp_ap"] for d, _, _, _ in paired_data]))
+    vit_macro_ap = float(np.mean([per_disease[d]["dinov3_ap"] for d, _, _, _ in paired_data]))
+    delta_ap_pt = float(np.mean([average_precision_score(y, q) - average_precision_score(y, v) for _, y, q, v in paired_data]))
+
+    delta_auc_ci = None
+    delta_ap_ci = None
+    if n_boot > 0 and paired_data:
+        rng = np.random.default_rng(seed)
+        d_auc_samples: List[float] = []
+        d_ap_samples: List[float] = []
+        for _ in range(n_boot):
+            it_auc: List[float] = []
+            it_ap: List[float] = []
+            for _, yv, qv, vv in paired_data:
+                ix = rng.integers(0, len(yv), len(yv))
+                yb = yv[ix]
+                if np.unique(yb).size < 2:
+                    continue
+                it_auc.append(float(roc_auc_score(yb, qv[ix]) - roc_auc_score(yb, vv[ix])))
+                it_ap.append(float(average_precision_score(yb, qv[ix]) - average_precision_score(yb, vv[ix])))
+            if it_auc:
+                d_auc_samples.append(float(np.mean(it_auc)))
+                d_ap_samples.append(float(np.mean(it_ap)))
+        delta_auc_ci = [round(float(x), 6) for x in np.percentile(d_auc_samples, [2.5, 97.5])]
+        delta_ap_ci = [round(float(x), 6) for x in np.percentile(d_ap_samples, [2.5, 97.5])]
+
+    return {
+        "computation_kind": comp_kind,
+        "n_cases_paired": len(common_ids),
+        "n_diseases_paired": len(paired_data),
+        "split_sha256": split_sha,
+        "bootstrap_resamples": n_boot,
+        "bootstrap_seed": seed,
+        "macro_comparison": {
+            "ct_idp_macro_auroc": round(ct_macro_auc, 6),
+            "dinov3_macro_auroc": round(vit_macro_auc, 6),
+            "delta_auroc_ct_idp_minus_dinov3": round(delta_auc_pt, 6),
+            "delta_auroc_ci95": delta_auc_ci,
+            "ct_idp_macro_ap": round(ct_macro_ap, 6),
+            "dinov3_macro_ap": round(vit_macro_ap, 6),
+            "delta_ap_ct_idp_minus_dinov3": round(delta_ap_pt, 6),
+            "delta_ap_ci95": delta_ap_ci,
+        },
+        "per_disease": per_disease,
+    }

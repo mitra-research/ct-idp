@@ -20,12 +20,17 @@ def test_unified_imports_and_ontology_mappings() -> None:
 
     for sym in (
         "CTIDPClassifier",
+        "CTIDPDINOv3Classifier",
         "resample_ct_to_spacing",
+        "preprocess_ct_for_dinov3",
         "predict_from_features",
         "predict_from_ct_and_masks",
         "predict_from_raw_ct",
+        "predict_dinov3_from_ct",
+        "predict_head_to_head_from_ct",
         "compute_conditional_response_curve",
         "recompute_cohort_evaluation",
+        "recompute_paired_ct_idp_vs_dinov3",
         "recompute_amos_renal_cyst_stratification",
         "recompute_merlin_phenotype_stratified_table",
         "recompute_model_sparsity_summary",
@@ -150,6 +155,12 @@ def test_predict_from_ct_and_masks_and_validation(tmp_path: Path) -> None:
     assert noop_meta["resampled"] is False
     assert Path(noop_meta["output_path"]) == rs_p.resolve()
 
+    from ct_idp import preprocess_ct_for_dinov3
+
+    arr_b1dhw, prep_meta = preprocess_ct_for_dinov3(ct_p, body_mask_path=body_p)
+    assert arr_b1dhw.shape == (1, 1, 160, 224, 224)
+    assert prep_meta["body_masked"] is True
+
 
 def test_conditional_response_and_reproducibility_functions(tmp_path: Path) -> None:
     from ct_idp import (
@@ -190,3 +201,18 @@ def test_conditional_response_and_reproducibility_functions(tmp_path: Path) -> N
     ev = recompute_cohort_evaluation(labels_path=lp, features_path=fp, diseases=["hepatomegaly"], n_boot=200, seed=42)
     assert ev["computation_kind"] == "live_model_inference_and_evaluation"
     assert ev["per_disease"]["hepatomegaly"]["auroc"] == 1.0
+
+    from ct_idp import recompute_paired_ct_idp_vs_dinov3
+
+    vp = tmp_path / "vit_preds.csv"
+    pd.DataFrame([{"case_id": f"c_{i:02d}", "hepatomegaly": 0.6 if i >= 12 else 0.4} for i in range(20)]).to_csv(vp, index=False)
+    paired = recompute_paired_ct_idp_vs_dinov3(
+        labels_path=lp,
+        dinov3_predictions_path=vp,
+        features_path=fp,
+        diseases=["hepatomegaly"],
+        n_boot=200,
+        seed=42,
+    )
+    assert paired["macro_comparison"]["ct_idp_macro_auroc"] == 1.0
+    assert paired["macro_comparison"]["delta_auroc_ct_idp_minus_dinov3"] > 0.0

@@ -3,7 +3,8 @@
 Official scientific implementation and **MITRA Live Paper** package for **CT-IDP** (*Radiology: Artificial Intelligence*), providing 9 specialized 3D anatomical/pathological CT phenotype extractors, sparse interpretable 30-disease classification with exact additive log-odds attribution, and genuine manuscript result recomputation.
 
 - **GitHub Repository:** [`mitrasilico/ct-idp`](https://github.com/mitrasilico/ct-idp) (`Apache-2.0`)
-- **Bundled Model Variant:** `merlin-30d-v2` (`120 KB` aggregate linear coefficients + MERLIN training z-score normalization statistics; zero patient data, works 100% offline out-of-the-box).
+- **Quantitative Model (`mitrasilico/ct-idp`):** `merlin-30d-v2` (`120 KB` aggregate linear coefficients + MERLIN training z-score normalization statistics, `Apache-2.0`, bundled offline inside the package).
+- **Neural Comparator (`mitrasilico/ct-idp-dinov3-vitb16`):** `dinov3-vitb16` (`327 MB` end-to-end 2.5D tri-slice DINOv3 ViT-B/16 comparator from Table 3, hosted separately under Meta's DINOv3 License with offline `backbone_config.json` so zero gated upstream download is needed at runtime).
 - **Published Segmentation Configuration:** `TotalSegmentator >= 2.5.0` (`task="total"` at `1.5 mm` [117 structures] + `task="body"` at `6.0 mm` + `task="kidney_cysts"` at `1.5 mm`, all `Apache-2.0`).
 
 ---
@@ -25,8 +26,11 @@ Official scientific implementation and **MITRA Live Paper** package for **CT-IDP
 # Core package: Mode 1 (precomputed features) + Mode 2 (CT + masks) + Reproducibility
 pip install ".[parquet]"
 
-# Optional full Raw-CT mode (installs PyTorch + TotalSegmentator >= 2.5.0)
-pip install ".[parquet,raw-ct]"
+# Optional DINOv3 ViT-B/16 comparator mode (installs PyTorch + transformers>=4.56 + safetensors)
+pip install ".[parquet,vit]"
+
+# Optional full Raw-CT + Head-to-Head mode (TotalSegmentator >= 2.5.0 + DINOv3 ViT-B/16)
+pip install ".[all]"
 ```
 
 ---
@@ -70,6 +74,21 @@ result = predict_from_raw_ct(ct_path="scan.nii.gz", device="gpu", totalseg_fast=
 ```
 ```bash
 ct-idp-infer --mode raw-ct --ct scan.nii.gz --device gpu --resample-mm 1.5 --output-json result.json
+```
+
+### 4. End-to-End DINOv3 ViT-B/16 Comparator & Side-by-Side Head-to-Head Mode
+```python
+from ct_idp import predict_dinov3_from_ct, predict_head_to_head_from_ct
+
+# Standalone 2.5D DINOv3 ViT-B/16 comparator (~1.5 s GPU, zero segmentation masks needed)
+vit_res = predict_dinov3_from_ct("scan.nii.gz", device="gpu")
+
+# Side-by-side Quantitative CT-IDP + DINOv3 ViT-B/16 comparison on the same scan
+both = predict_head_to_head_from_ct("scan.nii.gz", device="gpu", resample_mm=1.5)
+```
+```bash
+ct-idp-infer --mode dinov3 --ct scan.nii.gz --device gpu --output-json dinov3.json
+ct-idp-infer --mode head-to-head --ct scan.nii.gz --device gpu --output-json head_to_head.json
 ```
 
 ---
