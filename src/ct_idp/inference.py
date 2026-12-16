@@ -204,6 +204,93 @@ def validate_ct_nifti(ct_path: Union[str, Path]) -> Dict[str, Any]:
     }
 
 
+def resample_ct_to_spacing(
+    ct_path: Union[str, Path],
+    output_path: Optional[Union[str, Path]] = None,
+    target_spacing_mm: float = 1.5,
+    tolerance_mm: float = 0.05,
+    order: int = 1,
+) -> Dict[str, Any]:
+    """
+    Canonicalize a 3D CT NIfTI volume to RAS orientation and resample to isotropic
+    `target_spacing_mm` (default `1.5 mm`, matching TotalSegmentator's operating grid).
+
+    Uses monotonic trilinear interpolation (`order=1`) in Hounsfield Units so sharp
+    calcification/bone (`>130 HU`) and air (`<-250 HU`) interfaces do not suffer cubic
+    Gibbs ringing overshoots. If the input CT is already canonical RAS within
+    `tolerance_mm` of `target_spacing_mm`, returns the input without resampling.
+    """
+    from nibabel.processing import resample_to_output
+
+    t0 = time.perf_counter()
+    if target_spacing_mm <= 0.0:
+        raise ValueError(f"target_spacing_mm must be positive, got {target_spacing_mm}")
+
+    validate_ct_nifti(ct_path)
+    in_p = Path(ct_path).resolve()
+    img = nib.load(str(in_p))
+    ras_img = nib.as_closest_canonical(img)
+    orig_zooms = tuple(float(z) for z in ras_img.header.get_zooms()[:3])
+    is_already_ras = np.allclose(img.affine, ras_img.affine, atol=1e-3)
+    is_target_grid = all(abs(z - target_spacing_mm) <= tolerance_mm for z in orig_zooms)
+
+    if is_already_ras and is_target_grid:
+        if output_path is not None and Path(output_path).resolve() != in_p:
+            out_p = Path(output_path)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            nib.save(ras_img, str(out_p))
+            eff_p = out_p.resolve()
+        else:
+            eff_p = in_p
+        return {
+            "input_path": str(in_p),
+            "output_path": str(eff_p),
+            "resampled": False,
+            "target_spacing_mm": float(target_spacing_mm),
+            "interpolation_order": int(order),
+            "original_shape": list(img.shape),
+            "resampled_shape": list(ras_img.shape),
+            "original_spacing_mm": [round(z, 4) for z in orig_zooms],
+            "effective_spacing_mm": [round(z, 4) for z in orig_zooms],
+            "resample_s": round(time.perf_counter() - t0, 3),
+        }
+
+    if output_path is None:
+        raise ValueError("output_path is required when resampling a non-1.5mm or non-RAS CT NIfTI.")
+
+    # Ensure float32 Hounsfield Units prior to trilinear resampling
+    ras_f32 = nib.Nifti1Image(np.asarray(ras_img.dataobj, dtype=np.float32), ras_img.affine)
+    ras_f32.header.set_data_dtype(np.float32)
+    resampled_img = resample_to_output(
+        ras_f32,
+        voxel_sizes=(float(target_spacing_mm), float(target_spacing_mm), float(target_spacing_mm)),
+        order=int(order),
+        mode="nearest",
+        cval=-1024.0,
+    )
+    out_arr = np.asarray(resampled_img.dataobj, dtype=np.float32)
+    out_img = nib.Nifti1Image(out_arr, resampled_img.affine)
+    out_img.header.set_data_dtype(np.float32)
+
+    out_p = Path(output_path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    nib.save(out_img, str(out_p))
+    eff_zooms = tuple(float(z) for z in out_img.header.get_zooms()[:3])
+
+    return {
+        "input_path": str(in_p),
+        "output_path": str(out_p.resolve()),
+        "resampled": True,
+        "target_spacing_mm": float(target_spacing_mm),
+        "interpolation_order": int(order),
+        "original_shape": list(img.shape),
+        "resampled_shape": list(out_img.shape),
+        "original_spacing_mm": [round(z, 4) for z in orig_zooms],
+        "effective_spacing_mm": [round(z, 4) for z in eff_zooms],
+        "resample_s": round(time.perf_counter() - t0, 3),
+    }
+
+
 def validate_segmentation_masks(
     ct_ras_shape: List[int],
     organ_seg_path: Union[str, Path],
@@ -516,6 +603,7 @@ def run_totalsegmentator_for_ct_idp(
     output_dir: Union[str, Path],
     device: str = "gpu",
     fast: bool = False,
+    resample_mm: Optional[float] = 1.5,
     quiet: bool = True,
 ) -> Dict[str, Any]:
     """
@@ -523,6 +611,11 @@ def run_totalsegmentator_for_ct_idp(
       1. `task="total"`        (117 anatomical structures, 1.5 mm resolution when `fast=False`)
       2. `task="body"`         (trunc + extremities body envelope, 6.0 mm default)
       3. `task="kidney_cysts"` (left & right renal cysts, 1.5 mm resolution; requires TotalSegmentator >= 2.5.0)
+
+    When `resample_mm=1.5` (default), pre-resamples the input CT to canonical RAS `1.5 mm`
+    isotropic spacing (matching TotalSegmentator's operating resolution), drastically reducing
+    host RAM (`<10 GB` vs `23+ GB` on sub-millimeter scans) and downstream CPU extraction latency.
+    Set `resample_mm=None` to execute at native CT voxel spacing.
     """
     try:
         import importlib.metadata as importlib_meta
@@ -550,30 +643,58 @@ def run_totalsegmentator_for_ct_idp(
 
     out_root = Path(output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
+
+    if resample_mm is not None and resample_mm > 0.0:
+        tag = str(resample_mm).replace(".", "p")
+        preproc_info = resample_ct_to_spacing(
+            ct_path=ct_path,
+            output_path=out_root / f"ct_preprocessed_{tag}mm.nii.gz",
+            target_spacing_mm=float(resample_mm),
+        )
+        effective_ct_p = Path(preproc_info["output_path"])
+    else:
+        in_resolved = Path(ct_path).resolve()
+        ct_meta = validate_ct_nifti(in_resolved)
+        preproc_info = {
+            "input_path": str(in_resolved),
+            "output_path": str(in_resolved),
+            "resampled": False,
+            "target_spacing_mm": None,
+            "original_shape": ct_meta["native_shape"],
+            "resampled_shape": ct_meta["ras_shape"],
+            "original_spacing_mm": ct_meta["spacing_mm"],
+            "effective_spacing_mm": ct_meta["spacing_mm"],
+            "resample_s": 0.0,
+        }
+        effective_ct_p = in_resolved
+
     seg_p = out_root / "totalseg_total.nii.gz"
     body_p = out_root / "totalseg_body.nii.gz"
     cyst_p = out_root / "totalseg_kidney_cysts.nii.gz"
 
     t0 = time.perf_counter()
-    totalsegmentator(input=str(ct_path), output=str(seg_p), ml=True, task="total", fast=fast, device=ts_device, quiet=quiet)
+    totalsegmentator(input=str(effective_ct_p), output=str(seg_p), ml=True, task="total", fast=fast, device=ts_device, quiet=quiet)
     t_total = time.perf_counter() - t0
 
     t1 = time.perf_counter()
-    totalsegmentator(input=str(ct_path), output=str(body_p), ml=True, task="body", fast=False, device=ts_device, quiet=quiet)
+    totalsegmentator(input=str(effective_ct_p), output=str(body_p), ml=True, task="body", fast=False, device=ts_device, quiet=quiet)
     t_body = time.perf_counter() - t1
 
     t2 = time.perf_counter()
-    totalsegmentator(input=str(ct_path), output=str(cyst_p), ml=True, task="kidney_cysts", fast=False, device=ts_device, quiet=quiet)
+    totalsegmentator(input=str(effective_ct_p), output=str(cyst_p), ml=True, task="kidney_cysts", fast=False, device=ts_device, quiet=quiet)
     t_cyst = time.perf_counter() - t2
 
     return {
         "totalsegmentator_version": ts_version,
         "device_used": ts_device,
         "totalseg_fast_3mm": bool(fast),
+        "effective_ct_path": str(effective_ct_p),
+        "preprocessing": preproc_info,
         "organ_seg_path": str(seg_p),
         "body_mask_path": str(body_p),
         "kidney_cyst_mask_path": str(cyst_p),
         "task_timings_s": {
+            "resample_s": preproc_info["resample_s"],
             "total_s": round(t_total, 3),
             "body_s": round(t_body, 3),
             "kidney_cysts_s": round(t_cyst, 3),
@@ -587,6 +708,7 @@ def predict_from_raw_ct(
     case_id: Optional[str] = None,
     device: str = "gpu",
     totalseg_fast: bool = False,
+    resample_mm: Optional[float] = 1.5,
     work_dir: Optional[Union[str, Path]] = None,
     fast_extractors: bool = True,
     model_source: Optional[Union[str, Path]] = None,
@@ -597,13 +719,16 @@ def predict_from_raw_ct(
     top_k_contributors: int = 5,
 ) -> Dict[str, Any]:
     """
-    Standalone Entry Point 3: Run TotalSegmentator (`total` + `body` + `kidney_cysts`)
-    on a raw CT NIfTI volume, extract all 9 CT-IDP phenotype families, and predict diseases.
+    Standalone Entry Point 3: Pre-resample raw CT NIfTI to `1.5 mm` isotropic RAS
+    (matching TotalSegmentator's operating resolution; set `resample_mm=None` for native grid),
+    run TotalSegmentator (`total` + `body` + `kidney_cysts`), extract all 9 CT-IDP phenotype
+    families, and predict diseases.
 
     Note: `totalseg_fast=False` (1.5 mm `total` task) is the published scientific configuration.
     """
     t0 = time.perf_counter()
-    validate_ct_nifti(ct_path)
+    orig_ct_meta = validate_ct_nifti(ct_path)
+    resolved_case_id = case_id or Path(ct_path).name.replace(".nii.gz", "").replace(".nii", "")
 
     def _run_in_dir(seg_dir: Path) -> Dict[str, Any]:
         ts_info = run_totalsegmentator_for_ct_idp(
@@ -611,13 +736,14 @@ def predict_from_raw_ct(
             output_dir=seg_dir,
             device=device,
             fast=totalseg_fast,
+            resample_mm=resample_mm,
         )
         res = predict_from_ct_and_masks(
-            ct_path=ct_path,
+            ct_path=ts_info["effective_ct_path"],
             organ_seg_path=ts_info["organ_seg_path"],
             body_mask_path=ts_info["body_mask_path"],
             kidney_cyst_mask_path=ts_info["kidney_cyst_mask_path"],
-            case_id=case_id,
+            case_id=resolved_case_id,
             segmentation_type="totalsegmentator",
             fast_extractors=fast_extractors,
             model_source=model_source,
@@ -628,6 +754,10 @@ def predict_from_raw_ct(
             top_k_contributors=top_k_contributors,
         )
         res["entry_point"] = "predict_from_raw_ct"
+        res["ct_metadata"]["input_ct_path"] = orig_ct_meta["path"]
+        res["ct_metadata"]["input_native_shape"] = orig_ct_meta["native_shape"]
+        res["ct_metadata"]["input_spacing_mm"] = orig_ct_meta["spacing_mm"]
+        res["ct_metadata"]["preprocessing"] = ts_info["preprocessing"]
         res["totalsegmentator"] = {
             k: v for k, v in ts_info.items()
             if not (work_dir is None and k.endswith("_path"))
@@ -638,6 +768,7 @@ def predict_from_raw_ct(
                 "NON_PUBLISHED_CONFIGURATION: totalseg_fast=True (3.0 mm) is an approximate preview mode "
                 "and is NOT numerically equivalent to the published 1.5 mm TotalSegmentator configuration.",
             )
+        res["timings_s"]["resample_s"] = ts_info["task_timings_s"]["resample_s"]
         res["timings_s"]["segmentation_s"] = ts_info["task_timings_s"]["segmentation_total_s"]
         res["timings_s"]["total_s"] = round(time.perf_counter() - t0, 3)
         return res

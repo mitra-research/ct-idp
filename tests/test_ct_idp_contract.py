@@ -20,6 +20,7 @@ def test_unified_imports_and_ontology_mappings() -> None:
 
     for sym in (
         "CTIDPClassifier",
+        "resample_ct_to_spacing",
         "predict_from_features",
         "predict_from_ct_and_masks",
         "predict_from_raw_ct",
@@ -135,6 +136,19 @@ def test_predict_from_ct_and_masks_and_validation(tmp_path: Path) -> None:
     nib.save(nib.Nifti1Image(np.zeros((16, 16), dtype=np.float32), np.eye(4)), str(bad_2d))
     with pytest.raises(ValueError, match="Expected 3D CT NIfTI"):
         validate_ct_nifti(bad_2d)
+
+    # 1.5 mm pre-resampling check (anisotropic 3x3x4 mm -> isotropic 1.5x1.5x1.5 mm RAS, plus zero-op pass-through)
+    from ct_idp import resample_ct_to_spacing
+
+    rs_p = tmp_path / "ct_1p5mm.nii.gz"
+    rs_meta = resample_ct_to_spacing(ct_p, output_path=rs_p, target_spacing_mm=1.5)
+    assert rs_meta["resampled"] is True
+    assert rs_meta["effective_spacing_mm"] == [1.5, 1.5, 1.5]
+    assert rs_meta["resampled_shape"] == [63, 63, 63]
+
+    noop_meta = resample_ct_to_spacing(rs_p, target_spacing_mm=1.5)
+    assert noop_meta["resampled"] is False
+    assert Path(noop_meta["output_path"]) == rs_p.resolve()
 
 
 def test_conditional_response_and_reproducibility_functions(tmp_path: Path) -> None:

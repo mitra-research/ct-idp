@@ -61,14 +61,15 @@ result = predict_from_ct_and_masks(
 ct-idp-infer --mode masks --ct scan.nii.gz --seg totalseg_total.nii.gz --body totalseg_body.nii.gz --cysts totalseg_kidney_cysts.nii.gz --output-json result.json
 ```
 
-### 3. Raw CT NIfTI $\rightarrow$ TotalSegmentator $\rightarrow$ Features $\rightarrow$ Predictions (GPU Recommended)
+### 3. Raw CT NIfTI $\rightarrow$ `1.5 mm` RAS Resampling $\rightarrow$ TotalSegmentator $\rightarrow$ Features $\rightarrow$ Predictions (GPU Recommended)
 ```python
 from ct_idp import predict_from_raw_ct
 
-result = predict_from_raw_ct(ct_path="scan.nii.gz", device="gpu", totalseg_fast=False)
+# Automatically canonicalizes to RAS and resamples to 1.5 mm isotropic (matching TotalSegmentator's operating grid)
+result = predict_from_raw_ct(ct_path="scan.nii.gz", device="gpu", totalseg_fast=False, resample_mm=1.5)
 ```
 ```bash
-ct-idp-infer --mode raw-ct --ct scan.nii.gz --device gpu --output-json result.json
+ct-idp-infer --mode raw-ct --ct scan.nii.gz --device gpu --resample-mm 1.5 --output-json result.json
 ```
 
 ---

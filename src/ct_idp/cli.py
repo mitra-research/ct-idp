@@ -44,6 +44,10 @@ def main_infer(argv: Optional[list[str]] = None) -> None:
                     help="Device for TotalSegmentator in raw-ct mode (default: gpu with automatic cpu fallback)")
     ap.add_argument("--totalseg-fast", action="store_true",
                     help="Use non-published 3.0mm TotalSegmentator preview mode (faster, NOT numerically identical to published 1.5mm)")
+    ap.add_argument("--resample-mm", type=float, default=1.5,
+                    help="Pre-resample input CT to isotropic spacing in mm before TotalSegmentator in raw-ct mode (default: 1.5; <=0 disables)")
+    ap.add_argument("--no-resample", action="store_true",
+                    help="Disable 1.5mm pre-resampling in raw-ct mode and execute at native CT voxel grid")
     ap.add_argument("--work-dir", type=Path, default=None, help="Optional directory to retain TotalSegmentator masks")
     ap.add_argument("--model-source", type=str, default=None,
                     help="Local release bundle dir or HuggingFace repo ID (default: bundled merlin-30d-v2 weights)")
@@ -100,11 +104,13 @@ def main_infer(argv: Optional[list[str]] = None) -> None:
     else:
         if args.ct is None:
             raise SystemExit("--mode raw-ct requires --ct.")
+        eff_resample = None if (args.no_resample or args.resample_mm <= 0) else args.resample_mm
         result = predict_from_raw_ct(
             ct_path=args.ct,
             case_id=args.case_id,
             device=args.device,
             totalseg_fast=args.totalseg_fast,
+            resample_mm=eff_resample,
             work_dir=args.work_dir,
             model_source=args.model_source,
             variant=args.variant,
