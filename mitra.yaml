@@ -19,7 +19,7 @@ exposed_views:
     location: README.md
   - title: CT-IDP HuggingFace Model Registry
     view_kind: artifact
-    description: HuggingFace Hub (lavsendahal/ct-idp) weight and segmentation compatibility registry
+    description: HuggingFace Hub (mitra-research/ct-idp) weight and segmentation compatibility registry
     location: configs/model_registry.yaml
 sandbox_verbs:
   - id: run_unit_tests

@@ -36,8 +36,8 @@ ct-idp-infer = "ct_idp.cli:main_infer"
 ct-idp-reproduce = "ct_idp.cli:main_reproduce"
 
 [project.urls]
-Repository = "https://github.com/mitrasilico/ct-idp"
-Models = "https://huggingface.co/mitrasilico/ct-idp"
+Repository = "https://github.com/mitra-research/ct-idp"
+Models = "https://huggingface.co/mitra-research/ct-idp"
 
 [tool.setuptools.packages.find]
 where = ["src"]

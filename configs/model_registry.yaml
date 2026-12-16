@@ -1,5 +1,5 @@
 # CT-IDP Model Weights Registry (MITRA & HuggingFace Hub)
-huggingface_repo: "lavsendahal/ct-idp"
+huggingface_repo: "mitra-research/ct-idp"
 local_release_dir: "${CT_IDP_RELEASE_DIR:-./releases/ct-idp}"
 
 variants:

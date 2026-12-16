@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Stage and/or upload CT-IDP sparse interpretable models to HuggingFace Hub (`lavsendahal/ct-idp`).
+Stage and/or upload CT-IDP sparse interpretable models to HuggingFace Hub (`mitra-research/ct-idp`).
 
 Usage:
   # Stage clean release bundle locally:
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-HF_REPO = "lavsendahal/ct-idp"
+HF_REPO = "mitra-research/ct-idp"
 
 
 def build_readme(summaries: dict[str, dict]) -> str:

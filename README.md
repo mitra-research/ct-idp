@@ -2,9 +2,9 @@
 
 Official scientific implementation and **MITRA Live Paper** package for **CT-IDP** (*Radiology: Artificial Intelligence*), providing 9 specialized 3D anatomical/pathological CT phenotype extractors, sparse interpretable 30-disease classification with exact additive log-odds attribution, and genuine manuscript result recomputation.
 
-- **GitHub Repository:** [`mitrasilico/ct-idp`](https://github.com/mitrasilico/ct-idp) (`Apache-2.0`)
-- **Quantitative Model (`mitrasilico/ct-idp`):** `merlin-30d-v2` (`120 KB` aggregate linear coefficients + MERLIN training z-score normalization statistics, `Apache-2.0`, bundled offline inside the package).
-- **Neural Comparator (`mitrasilico/ct-idp-dinov3-vitb16`):** `dinov3-vitb16` (`327 MB` end-to-end 2.5D tri-slice DINOv3 ViT-B/16 comparator from Table 3, hosted separately under Meta's DINOv3 License with offline `backbone_config.json` so zero gated upstream download is needed at runtime).
+- **GitHub Repository:** [`mitra-research/ct-idp`](https://github.com/mitra-research/ct-idp) (`Apache-2.0`)
+- **Quantitative Model (`mitra-research/ct-idp`):** `merlin-30d-v2` (`120 KB` aggregate linear coefficients + MERLIN training z-score normalization statistics, `Apache-2.0`, bundled offline inside the package).
+- **Neural Comparator (`mitra-research/ct-idp-dinov3-vitb16`):** `dinov3-vitb16` (`327 MB` end-to-end 2.5D tri-slice DINOv3 ViT-B/16 comparator from Table 3, hosted separately under Meta's DINOv3 License with offline `backbone_config.json` so zero gated upstream download is needed at runtime).
 - **Published Segmentation Configuration:** `TotalSegmentator >= 2.5.0` (`task="total"` at `1.5 mm` [117 structures] + `task="body"` at `6.0 mm` + `task="kidney_cysts"` at `1.5 mm`, all `Apache-2.0`).
 
 ---

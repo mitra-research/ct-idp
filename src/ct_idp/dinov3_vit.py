@@ -10,7 +10,7 @@ Key Engineering & Licensing Design:
   - Instantiates `DINOv3ViTModel` 100% offline from bundled `backbone_config.json` via
     `transformers.AutoConfig` + `AutoModel.from_config(...)`, requiring ZERO runtime access to
     Meta's gated `facebook/dinov3-vitb16-pretrain-lvd1689m` repository.
-  - Hosted separately on Hugging Face (`mitrasilico/ct-idp-dinov3-vitb16`) under Meta's DINOv3
+  - Hosted separately on Hugging Face (`mitra-research/ct-idp-dinov3-vitb16`) under Meta's DINOv3
     License so the core quantitative `ct-idp` package and `merlin-30d-v2` linear weights remain
     100% pure `Apache-2.0`.
 """
@@ -36,7 +36,7 @@ from .inference import (
     validate_ct_nifti,
 )
 
-DEFAULT_DINOV3_HF_REPO = "mitrasilico/ct-idp-dinov3-vitb16"
+DEFAULT_DINOV3_HF_REPO = "mitra-research/ct-idp-dinov3-vitb16"
 
 IMN_MEAN = (0.485, 0.456, 0.406)
 IMN_STD = (0.229, 0.224, 0.225)
@@ -124,7 +124,7 @@ def _resolve_dinov3_files(
 class CTIDPDINOv3Classifier:
     """
     Standalone 2.5D tri-slice DINOv3 ViT-B/16 + Global Average Pooling CT classifier
-    from the CT-IDP manuscript (`mitrasilico/ct-idp-dinov3-vitb16`).
+    from the CT-IDP manuscript (`mitra-research/ct-idp-dinov3-vitb16`).
     """
 
     def __init__(

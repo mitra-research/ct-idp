@@ -4,7 +4,7 @@ MITRA & HuggingFace Hub interface for CT-IDP sparse interpretable disease models
 Supports loading published linear phenotype models (`model_weights.json` + `feature_stats.json`):
   1. Offline out-of-the-box from bundled `ct_idp/artifacts/<variant>/` (default when `repo_or_dir=None`),
   2. From a local release directory (`repo_or_dir="/path/to/bundle"` or `CT_IDP_RELEASE_DIR`), or
-  3. Directly from HuggingFace Hub (`repo_or_dir="mitrasilico/ct-idp"` or `"lavsendahal/ct-idp"`).
+  3. Directly from HuggingFace Hub (`repo_or_dir="mitra-research/ct-idp"` or `"mitra-research/ct-idp"`).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Union
 import numpy as np
 import pandas as pd
 
-DEFAULT_HF_REPO = "mitrasilico/ct-idp"
+DEFAULT_HF_REPO = "mitra-research/ct-idp"
 BUNDLED_ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 
 
@@ -68,7 +68,7 @@ class CTIDPClassifier:
                 repo_or_dir = BUNDLED_ARTIFACTS_DIR
             else:
                 repo_or_dir = DEFAULT_HF_REPO
-        elif str(repo_or_dir) in {DEFAULT_HF_REPO, "lavsendahal/ct-idp"}:
+        elif str(repo_or_dir) in {DEFAULT_HF_REPO, "mitra-research/ct-idp"}:
             env_dir = os.environ.get("CT_IDP_RELEASE_DIR")
             if env_dir and Path(env_dir).is_dir():
                 repo_or_dir = Path(env_dir)

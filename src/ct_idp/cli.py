@@ -55,7 +55,7 @@ def main_infer(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--model-source", type=str, default=None,
                     help="Local release bundle dir or HuggingFace repo ID for CT-IDP quantitative weights (default: bundled merlin-30d-v2)")
     ap.add_argument("--dinov3-source", type=str, default=None,
-                    help="Local dir or HuggingFace repo ID for DINOv3 ViT-B/16 comparator (default: mitrasilico/ct-idp-dinov3-vitb16)")
+                    help="Local dir or HuggingFace repo ID for DINOv3 ViT-B/16 comparator (default: mitra-research/ct-idp-dinov3-vitb16)")
     ap.add_argument("--variant", type=str, default="merlin-30d-v2")
     ap.add_argument("--disease-subset", type=str, default="all_30", choices=["all_30", "manuscript_22"])
     ap.add_argument("--top-k", type=int, default=5, help="Top-k non-zero log-odds feature contributors per disease")
