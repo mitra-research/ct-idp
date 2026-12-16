@@ -7,16 +7,37 @@ Handles loading features, labels, and splits from various dataset configurations
 from __future__ import annotations
 
 import importlib.util
+import os
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
 
 import pandas as pd
 import yaml
 
+_ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+def _expand_env_vars(obj: Any) -> Any:
+    """Recursively expand ${VAR} and ${VAR:-default} in parsed YAML strings."""
+    if isinstance(obj, str):
+        def _repl(m: re.Match) -> str:
+            var, default = m.group(1), m.group(2)
+            val = os.environ.get(var)
+            if val is not None and val != "":
+                return val
+            return default if default is not None else m.group(0)
+        return os.path.expanduser(_ENV_PATTERN.sub(_repl, obj))
+    if isinstance(obj, dict):
+        return {k: _expand_env_vars(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_expand_env_vars(v) for v in obj]
+    return obj
+
 
 def load_dataset_config(config_path: str | Path) -> Dict[str, Any]:
     """
-    Load dataset configuration from YAML file.
+    Load dataset configuration from YAML file with ${VAR:-default} expansion.
 
     Args:
         config_path: Path to the dataset YAML configuration file.
@@ -27,7 +48,7 @@ def load_dataset_config(config_path: str | Path) -> Dict[str, Any]:
     config_path = Path(config_path)
     with open(config_path) as f:
         config = yaml.safe_load(f)
-    return config
+    return _expand_env_vars(config)
 
 
 def load_disease_config(config_path: str | Path) -> Dict[str, Any]:
@@ -82,7 +103,7 @@ class DataLoader:
             project_root: Root directory of the project (for resolving relative paths).
         """
         self.config = dataset_config
-        self.project_root = project_root or Path(__file__).parent.parent.parent
+        self.project_root = project_root or Path(__file__).resolve().parents[4]
         self.name = dataset_config["name"]
         self.mode = dataset_config.get("mode", "development")
 
@@ -94,6 +115,10 @@ class DataLoader:
         self._features_df: Optional[pd.DataFrame] = None
         self._labels_df: Optional[pd.DataFrame] = None
         self._splits: Optional[Dict[str, List[str]]] = None
+
+    def _resolve_path(self, raw_path: str | Path) -> Path:
+        p = Path(raw_path)
+        return p if p.is_absolute() else (self.project_root / p)
 
     @property
     def case_id_column(self) -> str:
@@ -128,7 +153,7 @@ class DataLoader:
         if self._features_df is not None and not force_reload:
             return self._features_df
 
-        parquet_path = Path(self.paths["features_parquet"])
+        parquet_path = self._resolve_path(self.paths["features_parquet"])
         print(f"Loading features from {parquet_path}...")
 
         df = pd.read_parquet(parquet_path)
@@ -157,7 +182,7 @@ class DataLoader:
         if self._labels_df is not None and not force_reload:
             return self._labels_df
 
-        csv_path = Path(self.paths["labels_csv"])
+        csv_path = self._resolve_path(self.paths["labels_csv"])
         print(f"Loading labels from {csv_path}...")
 
         df = pd.read_csv(csv_path)
@@ -183,7 +208,7 @@ class DataLoader:
         if self._splits is not None and not force_reload:
             return self._splits
 
-        splits_dir = Path(self.paths["splits_dir"])
+        splits_dir = self._resolve_path(self.paths["splits_dir"])
         print(f"Loading splits from {splits_dir}...")
 
         splits = {}
@@ -289,7 +314,7 @@ class DataLoader:
 
     def get_runs_dir(self) -> Path:
         """Get the runs output directory for this dataset."""
-        return Path(self.paths["runs_dir"])
+        return self._resolve_path(self.paths["runs_dir"])
 
     def get_disease_config_path(self) -> Path:
         """Get the path to the disease configuration file."""

@@ -1,25 +1,19 @@
 cff-version: 1.2.0
-message: "If you use MacroRadiomics in your research, please cite it using the metadata below."
-title: "MacroRadiomics"
-abstract: "A Python package for extracting comprehensive radiological features from CT scans
-  with organ segmentation masks. Provides 9 specialized feature extractors covering organ
-  morphology, cardiothoracic, hepatobiliary, vascular, bowel, fluid/gas, bone, kidney,
-  and appendix measurements. Designed for machine learning pipelines requiring detailed
-  anatomical and pathological measurements."
+message: "If you use CT-IDP in your research, please cite it using the metadata below."
+title: "CT-IDP: Quantitative CT Image-Derived Phenotypes for Interpretable Disease Classification"
+abstract: "Unified Python toolkit for extracting 9 families of 3D anatomical and pathological CT image-derived phenotypes (CT-IDPs) from organ segmentation masks and predicting 30 clinical findings via sparse, zero-black-box additive log-odds models."
 type: software
 version: "1.0.0"
-date-released: "2025-01-01"
+date-released: "2026-01-01"
 license: Apache-2.0
-repository-code: "https://github.com/macro-radiomics/macro-radiomics"
-url: "https://github.com/macro-radiomics/macro-radiomics"
+repository-code: "https://github.com/lavsendahal/ct-idp"
+url: "https://huggingface.co/lavsendahal/ct-idp"
 keywords:
-  - radiomics
+  - image-derived-phenotypes
   - CT
-  - computed tomography
-  - organ segmentation
-  - medical imaging
-  - feature extraction
-  - machine learning
+  - computed-tomography
+  - interpretable-machine-learning
+  - organ-segmentation
   - radiology
 authors:
   - family-names: Dahal

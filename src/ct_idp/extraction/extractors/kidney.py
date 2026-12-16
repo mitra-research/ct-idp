@@ -81,7 +81,9 @@ class KidneyExtractor(BaseFeatureExtractor):
         self.validate_inputs(image_data, masks, spacing, mapping)
 
         seg = self._check_required_mask(masks, "organ_seg")
-        cyst_mask = masks.get("cyst", None)
+        cyst_mask = masks.get("cyst")
+        if cyst_mask is None:
+            cyst_mask = masks.get("cysts")
 
         features = {}
 

@@ -46,6 +46,12 @@ class CTIDPClassifier:
         variant: str = "merlin-30d-v2",
         token: Optional[str] = None,
     ) -> "CTIDPClassifier":
+        import os
+
+        if str(repo_or_dir) == DEFAULT_HF_REPO and os.environ.get("CT_IDP_RELEASE_DIR"):
+            env_dir = Path(os.environ["CT_IDP_RELEASE_DIR"])
+            if env_dir.is_dir():
+                repo_or_dir = env_dir
         p = Path(repo_or_dir)
         if p.is_dir():
             sub = p / variant if (p / variant / "model_weights.json").exists() else p

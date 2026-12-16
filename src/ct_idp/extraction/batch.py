@@ -14,7 +14,42 @@ from tqdm import tqdm
 import traceback
 
 from .io import load_nifti_as_ras
-from .constants import get_mapping
+from .constants import (
+    DUKESEG_SLUG_TO_CTIDP_ORGAN,
+    create_reverse_mapping,
+    get_mapping,
+)
+
+
+def _assemble_multilabel_from_dir(
+    seg_dir: Path,
+    ref_shape: tuple,
+    mapping: Dict[int, str],
+    case_id: str,
+) -> tuple[np.ndarray, Optional[np.ndarray], Optional[np.ndarray]]:
+    """Assemble an integer organ_seg volume (and optional body / cyst masks) from a directory of {slug}.nii.gz files."""
+    organ_to_id = create_reverse_mapping(mapping)
+    merged = np.zeros(ref_shape, dtype=np.int16)
+    body_mask: Optional[np.ndarray] = None
+    cyst_mask: Optional[np.ndarray] = None
+
+    for nii_path in sorted(seg_dir.glob("*.nii.gz")):
+        slug = nii_path.name[:-7]
+        if slug in ("body_envelope", "body"):
+            arr, _, _ = load_nifti_as_ras(str(nii_path), dtype=np.uint8, case_id=case_id)
+            body_mask = (arr > 0).astype(np.uint8)
+            continue
+        organ_name = organ_to_id and (slug if slug in organ_to_id else DUKESEG_SLUG_TO_CTIDP_ORGAN.get(slug))
+        if organ_name and organ_name in organ_to_id:
+            arr, _, _ = load_nifti_as_ras(str(nii_path), dtype=np.uint8, case_id=case_id)
+            m = arr > 0
+            if np.any(m):
+                merged[m] = int(organ_to_id[organ_name])
+                if organ_name in ("kidney_cyst_left", "kidney_cyst_right"):
+                    if cyst_mask is None:
+                        cyst_mask = np.zeros(ref_shape, dtype=np.uint8)
+                    cyst_mask[m] = 1 if organ_name == "kidney_cyst_left" else 2
+    return merged, body_mask, cyst_mask
 
 logger = logging.getLogger(__name__)
 
@@ -83,12 +118,25 @@ def process_single_case(
             image_path, dtype=np.float32, case_id=case_id
         )
 
-        # Load masks
+        # Load masks (supports either single NIfTI files or a directory of {slug}.nii.gz masks)
         masks = {}
         for mask_name, mask_path in mask_paths.items():
-            if mask_path and Path(mask_path).exists():
+            if not mask_path:
+                continue
+            mp = Path(mask_path)
+            if mp.is_dir() and mask_name == "organ_seg":
+                merged, dir_body, dir_cyst = _assemble_multilabel_from_dir(
+                    mp, image_data.shape, mapping, case_id
+                )
+                masks["organ_seg"] = merged
+                if dir_body is not None and "body" not in masks:
+                    masks["body"] = dir_body
+                if dir_cyst is not None and "cyst" not in masks and "cysts" not in masks:
+                    masks["cyst"] = dir_cyst
+            elif mp.exists():
+                mask_dtype = np.int16 if mask_name == "organ_seg" else np.uint8
                 mask_data, _, _ = load_nifti_as_ras(
-                    mask_path, dtype=np.uint8, case_id=case_id
+                    str(mp), dtype=mask_dtype, case_id=case_id
                 )
 
                 # Special handling for body mask: convert to binary (0 or 1)

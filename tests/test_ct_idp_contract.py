@@ -1,30 +1,31 @@
-"""Automated contract & pretrained-weights verification tests for unified CT-IDP."""
+"""Automated contract, ontology mapping, and pretrained-weights verification tests for CT-IDP."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import sys
 
-import numpy as np
 import pandas as pd
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 
-def test_unified_imports_and_legacy_shims() -> None:
+def test_unified_imports_and_ontology_mappings() -> None:
     import ct_idp
     from ct_idp.extraction import batch, constants, io
     from ct_idp.extraction.extractors import (
-        OrganMorphologyExtractor,
-        CardiothoracicExtractor,
-        HepatobiliaryExtractor,
-        VascularExtractor,
-        BowelExtractor,
-        FluidGasExtractor,
-        BoneExtractor,
-        KidneyExtractor,
         AppendixExtractor,
+        BoneExtractor,
+        BowelExtractor,
+        CardiothoracicExtractor,
+        FluidGasExtractor,
+        HepatobiliaryExtractor,
+        KidneyExtractor,
+        OrganMorphologyExtractor,
+        VascularExtractor,
     )
     import macroradiomics
     import phenoct
@@ -32,20 +33,50 @@ def test_unified_imports_and_legacy_shims() -> None:
     assert hasattr(ct_idp, "CTIDPClassifier")
     assert macroradiomics.io is io
     assert phenoct.constants is constants
-    assert OrganMorphologyExtractor is not None
+
+    ts_map = constants.get_mapping("totalsegmentator")
+    ds_map = constants.get_mapping("dukeseg2")
+    assert constants.validate_mapping(ts_map)
+    assert constants.validate_mapping(ds_map)
+    assert len(ts_map) == 117
+    assert set(ts_map.values()) == set(ds_map.values())
+
+    for cls in (
+        OrganMorphologyExtractor,
+        CardiothoracicExtractor,
+        HepatobiliaryExtractor,
+        KidneyExtractor,
+        AppendixExtractor,
+        BowelExtractor,
+        FluidGasExtractor,
+        VascularExtractor,
+        BoneExtractor,
+    ):
+        assert cls() is not None
+
+
+def test_dataset_config_portable_loading() -> None:
+    from ct_idp.classification.data.loader import DataLoader, load_dataset_config
+
+    cfg = load_dataset_config(ROOT / "configs" / "datasets" / "merlin.yaml")
+    loader = DataLoader(cfg, project_root=ROOT)
+    splits = loader.load_splits()
+    assert len(splits["train"]) == 15175
+    assert len(splits["val"]) == 5018
+    assert len(splits["test"]) == 5082
 
 
 def test_pretrained_hf_bundle_inference_and_explanation() -> None:
     from ct_idp import CTIDPClassifier
 
-    bundle_dir = Path("/scratch/railabs/ld258/hf_releases/ct-idp")
-    assert (bundle_dir / "merlin-30d-v2" / "model_weights.json").exists(), "Run scripts/push_to_hub.py first"
+    bundle_dir = Path(os.environ.get("CT_IDP_RELEASE_DIR", str(ROOT / "releases" / "ct-idp")))
+    if not (bundle_dir / "merlin-30d-v2" / "model_weights.json").exists():
+        pytest.skip(f"Local CT-IDP release bundle not staged at {bundle_dir}")
 
     clf = CTIDPClassifier.from_pretrained(bundle_dir, variant="merlin-30d-v2")
     assert len(clf.diseases) == 30
     assert abs(clf.config["test_macro_auroc"] - 0.8444) < 1e-3
 
-    # Construct a synthetic 2-patient table (one average patient z=0, one enlarged liver)
     avg_row = {k: v["mean"] for k, v in clf.feature_stats.items()}
     enlarged_liver = dict(avg_row)
     enlarged_liver["liver_volume_cc"] = avg_row["liver_volume_cc"] + 3.0 * clf.feature_stats["liver_volume_cc"]["std"]

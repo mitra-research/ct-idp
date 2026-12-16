@@ -1,42 +1,19 @@
-# Merlin Dataset Configuration
-# This file defines paths and schema for the Merlin CT PhenoCT dataset.
-
+# MERLIN Dataset Configuration for CT-IDP
 name: merlin
-description: "Merlin CT PhenoCT dataset for disease prediction"
-
-# Dataset mode:
-#   - development: Used for training/validation/testing (computes its own feature stats)
-#   - independent_test: Only used for testing (inherits feature stats from parent dataset)
+description: "Stanford MERLIN Abdominal CT cohort (n=25,275; 30 clinical findings)"
 mode: development
-
-# Parent dataset (only required when mode=independent_test)
-# Specifies which dataset's feature_stats.json and disease_config to use
-# Example: If Duke should use Merlin's stats, set parent_dataset: merlin in duke.yaml
-# Leave as null for development mode datasets
 parent_dataset: null
 
-# Data paths (OUTSIDE git repo to avoid accidentally pushing data)
 paths:
-  # Features parquet file containing all PhenoCT features
-  features_parquet: /scratch/railabs/ld258/output/ct_triage/phenoct/merlin/features_v2/features_combined.parquet
+  features_parquet: "${CT_IDP_DATA_ROOT:-./data}/merlin/features_combined.parquet"
+  labels_csv: "${CT_IDP_DATA_ROOT:-./data}/merlin/zero_shot_findings_disease_cls.csv"
+  splits_dir: "splits"
+  runs_dir: "${CT_IDP_RUNS_DIR:-./runs}/merlin"
 
-  # Labels CSV with disease columns (0=negative, 1=positive, -1=uncertain)
-  labels_csv: /scratch/railabs/ld258/output/ct_triage/phenoct/merlin/zero_shot_findings_disease_cls.csv
-
-  # Directory containing train_ids.txt, val_ids.txt, test_ids.txt
-  splits_dir: /home/ld258/ipredict/PhenoCT/splits
-  # Output directory for pipeline runs (OUTSIDE git repo)
-  runs_dir: /scratch/railabs/ld258/output/ct_triage/phenoct/merlin/ml_runs/
-
-# Schema configuration
 schema:
-  # Column name for case identifier
   case_id_column: case_id
-
-  # Label encoding
   label_positive: 1
   label_negative: 0
-  label_uncertain: -1  # These samples are excluded from training
+  label_uncertain: -1
 
-# Disease configuration file (relative to ml-examples root)
-disease_config: disease_configs/merlin/disease_config.py
+disease_config: configs/disease_configs/merlin/disease_config.py

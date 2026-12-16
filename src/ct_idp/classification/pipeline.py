@@ -46,6 +46,7 @@ class Pipeline:
         project_root: Optional[Path] = None,
         run_name: Optional[str] = None,
         parent_run_name: Optional[str] = None,
+        output_dir: Optional[Path] = None,
     ):
         """
         Initialize the pipeline.
@@ -56,8 +57,9 @@ class Pipeline:
             project_root: Root directory of the project.
             run_name: Name for this run (used in output directory).
             parent_run_name: Name of parent run to load artifacts from (for independent_test mode).
+            output_dir: Optional explicit directory for run outputs.
         """
-        self.project_root = project_root or Path(__file__).parent.parent
+        self.project_root = project_root or Path(__file__).resolve().parents[3]
 
         # Load configs
         self.dataset_config = load_dataset_config(dataset_config_path)
@@ -101,7 +103,7 @@ class Pipeline:
 
         # Setup run directory
         self.run_name = run_name or datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.run_dir = self.data_loader.get_runs_dir() / self.run_name
+        self.run_dir = Path(output_dir) if output_dir is not None else (self.data_loader.get_runs_dir() / self.run_name)
         self.run_dir.mkdir(parents=True, exist_ok=True)
 
         # Components (initialized during run)
