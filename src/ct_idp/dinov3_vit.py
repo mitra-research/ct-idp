@@ -221,6 +221,14 @@ class CTIDPDINOv3Classifier:
             tri_stride=int(cfg.get("tri_stride", 1)),
         )
         state_dict = load_file(str(w_p))
+        net_keys = set(net.state_dict().keys())
+        if any(k.startswith("backbone.model.layer.") for k in net_keys) and any(
+            k.startswith("backbone.layer.") for k in state_dict
+        ):
+            state_dict = {
+                ("backbone.model.layer." + k[len("backbone.layer.") :] if k.startswith("backbone.layer.") else k): v
+                for k, v in state_dict.items()
+            }
         net.load_state_dict(state_dict, strict=True)
         net.to(resolved_dev).eval()
         return cls(torch_module=net, config=cfg, device=resolved_dev, source_location=src_loc)
