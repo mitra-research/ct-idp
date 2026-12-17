@@ -53,11 +53,11 @@ def main_infer(argv: Optional[list[str]] = None) -> None:
                     help="Disable 1.5mm pre-resampling in raw-ct mode and execute at native CT voxel grid")
     ap.add_argument("--work-dir", type=Path, default=None, help="Optional directory to retain TotalSegmentator masks")
     ap.add_argument("--model-source", type=str, default=None,
-                    help="Local release bundle dir or HuggingFace repo ID for CT-IDP quantitative weights (default: bundled merlin-30d-v2)")
+                    help="Local release bundle dir or HuggingFace repo ID for CT-IDP quantitative weights (default: bundled merlin-22d-v2)")
     ap.add_argument("--dinov3-source", type=str, default=None,
                     help="Local dir or HuggingFace repo ID for DINOv3 ViT-B/16 comparator (default: mitra-research/ct-idp-dinov3-vitb16)")
-    ap.add_argument("--variant", type=str, default="merlin-30d-v2")
-    ap.add_argument("--disease-subset", type=str, default="all_30", choices=["all_30", "manuscript_22"])
+    ap.add_argument("--variant", type=str, default="merlin-22d-v2")
+    ap.add_argument("--disease-subset", type=str, default="manuscript_22", choices=["manuscript_22"])
     ap.add_argument("--top-k", type=int, default=5, help="Top-k non-zero log-odds feature contributors per disease")
     ap.add_argument("--no-explanations", action="store_true", help="Omit per-disease log-odds explanations")
     ap.add_argument("--output-json", type=Path, default=None, help="Output structured JSON response (ct_idp.inference.v1)")
@@ -188,7 +188,7 @@ def main_infer(argv: Optional[list[str]] = None) -> None:
 def main_reproduce(argv: Optional[list[str]] = None) -> None:
     ap = argparse.ArgumentParser(description="Genuinely recompute published CT-IDP scientific results from artifacts")
     ap.add_argument("--task", type=str, required=True,
-                    choices=["sparsity", "amos", "amos-paired", "amos-renal-cyst", "merlin-22", "merlin-22-paired", "merlin-30", "merlin-stratified"])
+                    choices=["sparsity", "amos", "amos-paired", "amos-renal-cyst", "merlin-22", "merlin-22-paired", "merlin-stratified"])
     ap.add_argument("--features", type=Path, default=None, help="Features .parquet or .csv (for live model inference)")
     ap.add_argument("--predictions", type=Path, default=None, help="Optional frozen CT-IDP predictions .csv")
     ap.add_argument("--dinov3-predictions", type=Path, default=None, help="Frozen DINOv3 ViT-B/16 predictions .csv for paired comparison")
@@ -247,14 +247,14 @@ def main_reproduce(argv: Optional[list[str]] = None) -> None:
             model_source=args.model_source,
             n_boot=min(args.n_boot, 1000) if args.n_boot > 0 else 0,
         )
-    elif args.task in {"merlin-22", "merlin-30"}:
+    elif args.task == "merlin-22":
         if args.labels is None or args.split_ids is None or (args.features is None and args.predictions is None):
-            raise SystemExit(f"--task {args.task} requires --labels, --split-ids, and (--features or --predictions).")
+            raise SystemExit("--task merlin-22 requires --labels, --split-ids, and (--features or --predictions).")
         res = recompute_cohort_evaluation(
             labels_path=args.labels,
             features_path=args.features,
             predictions_path=args.predictions,
-            diseases=MANUSCRIPT_22_DISEASES if args.task == "merlin-22" else None,
+            diseases=MANUSCRIPT_22_DISEASES,
             split_ids_path=args.split_ids,
             expected_split_sha256=OFFICIAL_MERLIN_TEST_SPLIT_SHA256,
             model_source=args.model_source,

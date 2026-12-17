@@ -156,7 +156,7 @@ def recompute_cohort_evaluation(
     split_ids_path: Optional[Union[str, Path]] = None,
     expected_split_sha256: Optional[str] = None,
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
+    variant: str = "merlin-22d-v2",
     n_boot: int = 2000,
     seed: int = 42,
 ) -> Dict[str, Any]:
@@ -229,7 +229,7 @@ def recompute_amos_renal_cyst_stratification(
     labels_path: Union[str, Path],
     thresholds_cc: Sequence[float] = (0.0, 0.5, 1.0, 2.0, 5.0),
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
+    variant: str = "merlin-22d-v2",
     n_boot: int = 1000,
     seed: int = 42,
 ) -> Dict[str, Any]:
@@ -293,7 +293,7 @@ def recompute_merlin_phenotype_stratified_table(
     labels_path: Union[str, Path],
     split_ids_path: Union[str, Path],
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
+    variant: str = "merlin-22d-v2",
     n_boot: int = 2000,
     seed: int = 42,
 ) -> Dict[str, Any]:
@@ -364,12 +364,12 @@ def recompute_merlin_phenotype_stratified_table(
 
 def recompute_model_sparsity_summary(
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
+    variant: str = "merlin-22d-v2",
 ) -> Dict[str, Any]:
     """
     Genuinely compute Manuscript Table S8 model sparsity, active feature counts, and top
-    standardized physical predictors directly from the trained `model_weights.json` artifact.
-    Requires zero patient or cohort files.
+    standardized physical predictors across the 22 prespecified manuscript findings directly
+    from the trained `model_weights.json` artifact. Requires zero patient or cohort files.
     """
     clf = CTIDPClassifier.from_pretrained(repo_or_dir=model_source, variant=variant)
     per_disease: Dict[str, Any] = {}
@@ -378,7 +378,9 @@ def recompute_model_sparsity_summary(
 
     pillar_lookup = {d: pil for pil, ds in MANUSCRIPT_PILLARS.items() for d in ds}
 
-    for disease in clf.diseases:
+    for disease in MANUSCRIPT_22_DISEASES:
+        if disease not in clf.model_weights:
+            continue
         spec = clf.model_weights[disease]
         fnames = spec["feature_names"]
         ws = [float(w) for w in spec["weights"]]
@@ -391,7 +393,6 @@ def recompute_model_sparsity_summary(
 
         per_disease[disease] = {
             "display_name": DISPLAY_NAMES.get(disease, disease),
-            "in_manuscript_22": disease in MANUSCRIPT_22_DISEASES,
             "pillar": pillar_lookup.get(disease),
             "n_cv_selected_features": len(fnames),
             "n_nonzero_weights": len(nonzero),
@@ -401,21 +402,16 @@ def recompute_model_sparsity_summary(
             ],
         }
 
-    m22_nonzero_counts = [
-        per_disease[d]["n_nonzero_weights"]
-        for d in MANUSCRIPT_22_DISEASES
-        if d in per_disease
-    ]
+    m22_nonzero_counts = [per_disease[d]["n_nonzero_weights"] for d in MANUSCRIPT_22_DISEASES if d in per_disease]
     return {
         "computation_kind": "trained_parameter_structural_analysis",
         "model_variant": variant,
         "model_source": clf.source_location,
-        "n_total_modeled_diseases": len(clf.diseases),
-        "n_manuscript_22_diseases": len(m22_nonzero_counts),
-        "n_unique_cv_selected_features_30d": len(all_selected),
-        "n_unique_nonzero_features_30d": len(all_nonzero),
-        "manuscript_22_median_nonzero_features": float(np.median(m22_nonzero_counts)),
-        "manuscript_22_min_max_nonzero_features": [int(min(m22_nonzero_counts)), int(max(m22_nonzero_counts))],
+        "n_manuscript_diseases": len(m22_nonzero_counts),
+        "n_unique_cv_selected_features": len(all_selected),
+        "n_unique_nonzero_features": len(all_nonzero),
+        "median_nonzero_features": float(np.median(m22_nonzero_counts)),
+        "min_max_nonzero_features": [int(min(m22_nonzero_counts)), int(max(m22_nonzero_counts))],
         "per_disease": per_disease,
     }
 
@@ -429,7 +425,7 @@ def recompute_paired_ct_idp_vs_dinov3(
     split_ids_path: Optional[Union[str, Path]] = None,
     expected_split_sha256: Optional[str] = None,
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
+    variant: str = "merlin-22d-v2",
     n_boot: int = 2000,
     seed: int = 42,
 ) -> Dict[str, Any]:

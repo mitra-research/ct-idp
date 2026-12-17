@@ -24,9 +24,9 @@ HF_REPO = "mitra-research/ct-idp"
 
 
 def build_readme(summaries: dict[str, dict]) -> str:
-    v2 = summaries.get("merlin-30d-v2", {})
-    macro_auc = v2.get("test_macro_auroc") or 0.8444
-    n_dis = v2.get("n_diseases") or 30
+    v2 = summaries.get("merlin-22d-v2", {})
+    macro_auc = v2.get("test_macro_auroc") or 0.8965
+    n_dis = v2.get("n_diseases") or 22
     return f"""---
 license: apache-2.0
 tags:
@@ -42,7 +42,7 @@ tags:
 
 Official sparse interpretable disease classification weights and normalization statistics for **CT-IDP** (*Radiology: Artificial Intelligence*).
 
-- **MERLIN 30-Disease Official Test Macro-AUROC (`n = 5,082`):** `{macro_auc:.4f}` (`{n_dis}` findings)
+- **MERLIN 22-Finding Official Test Macro-AUROC (`n = 5,082`):** `{macro_auc:.4f}` (`{n_dis}` prespecified findings)
 - **9 Specialized 3D Phenotype Extractors:** Organ Morphology, Cardiothoracic, Hepatobiliary, Vascular, Bowel, Fluid/Gas, Bone, Kidney, and Appendix.
 - **Zero-Black-Box Attribution:** Exact additive log-odds decomposition per CT-IDP physical measurement (`mL`, `mm`, `HU`).
 
@@ -52,7 +52,7 @@ Official sparse interpretable disease classification weights and normalization s
 import pandas as pd
 from ct_idp import CTIDPClassifier
 
-clf = CTIDPClassifier.from_pretrained("{HF_REPO}", variant="merlin-30d-v2")
+clf = CTIDPClassifier.from_pretrained("{HF_REPO}", variant="merlin-22d-v2")
 probs = clf.predict_proba(features_df)
 explanation = clf.explain_case(features_df.iloc[0], disease="hepatomegaly")
 ```
@@ -62,10 +62,10 @@ explanation = clf.explain_case(features_df.iloc[0], disease="hepatomegaly")
 def stage_bundle(runs_dir: Path, export_dir: Path) -> dict[str, dict]:
     export_dir.mkdir(parents=True, exist_ok=True)
     variants = {
-        "merlin-30d-v2": {
+        "merlin-22d-v2": {
             "src_dir": runs_dir / "v2" if (runs_dir / "v2").exists() else runs_dir,
             "description": (
-                "CT-IDP 30-disease sparse elastic-net CV classifier trained on MERLIN "
+                "CT-IDP 22-finding sparse elastic-net CV classifier trained on MERLIN "
                 "(15,175 train + 5,018 val; 5,082 test)."
             ),
         },

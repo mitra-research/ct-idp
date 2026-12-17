@@ -1,21 +1,21 @@
 schema_version: "1.2"
 metrics:
   - id: merlin_test_macro_auroc
-    name: MERLIN 30-Disease Official Test Macro-AUROC (n=5,082)
+    name: MERLIN 22-Finding Official Test Macro-AUROC (n=5,082)
     direction: maximize
     unit: "AUROC"
     is_primary: true
-    acceptance_criteria: ">= 0.84 macro-AUROC using purely interpretable sparse physical CT-IDP phenotypes"
+    acceptance_criteria: ">= 0.89 macro-AUROC across the 22 prespecified manuscript findings using purely interpretable sparse physical CT-IDP phenotypes"
     dimensions: [cohort, variant]
   - id: amos_external_macro_auroc
-    name: AMOS External Zero-Shot Macro-AUROC (n=1,107)
+    name: AMOS External Zero-Shot Macro-AUROC (n=1,107, 8 shared findings)
     direction: maximize
     unit: "AUROC"
     dimensions: [cohort, variant]
 exposed_views:
   - title: CT-IDP Live Paper Protocol & Benchmark
     view_kind: artifact
-    description: Unified architecture, segmentation backend protocol, and verified MERLIN benchmark
+    description: Unified architecture, segmentation backend protocol, and verified MERLIN 22-finding benchmark
     location: README.md
   - title: CT-IDP HuggingFace Model Registry
     view_kind: artifact
@@ -27,7 +27,7 @@ sandbox_verbs:
     command_template: "pytest tests/test_ct_idp_contract.py -v"
     requires_compute_node: false
   - id: verify_live_paper
-    description: Cryptographically verify MERLIN n=5,082 test split and reproduce 0.8444 Macro-AUROC
+    description: Cryptographically verify MERLIN n=5,082 test split and reproduce 0.8965 (0.897) 22-finding Macro-AUROC
     command_template: "python scripts/verify_live_paper.py --help"
     requires_compute_node: false
 sanity_gates:
@@ -41,7 +41,7 @@ sanity_gates:
     hard_fail: true
 outcomes:
   - outcome_type: quantitative_result
-    title: Sparse interpretable CT-IDP phenotypes achieve 0.8444 30-disease macro-AUROC on MERLIN with exact log-odds attribution
-    summary: Elastic-net CV feature selection over 9 physical 3D organ extractors delivers transparent per-feature disease attribution (0.844411 verified macro-AUROC on n=5,082 locked test split).
+    title: Sparse interpretable CT-IDP phenotypes achieve 0.897 22-finding macro-AUROC on MERLIN with exact log-odds attribution
+    summary: Elastic-net CV feature selection over 9 physical 3D organ extractors delivers transparent per-feature disease attribution (0.896517 verified macro-AUROC vs. 0.880154 DINOv3 ViT-B/16 on n=5,082 locked test split).
     evidence_ref: README.md
     validation_status: verified

@@ -130,14 +130,6 @@ DISPLAY_NAMES: Dict[str, str] = {
     "pleural_effusion": "Pleural Effusion",
     "atelectasis": "Atelectasis",
     "free_air": "Free Air",
-    "appendicitis": "Appendicitis",
-    "biliary_ductal_dilation": "Biliary Ductal Dilation",
-    "fracture": "Fracture",
-    "free_fluid": "Free Fluid",
-    "lymphadenopathy": "Lymphadenopathy",
-    "metastatic_disease": "Metastatic Disease",
-    "pyelonephritis": "Pyelonephritis",
-    "thrombosis": "Thrombosis",
 }
 
 
@@ -395,8 +387,8 @@ def _coerce_features_dataframe(
 def predict_from_features(
     features: Union[pd.DataFrame, pd.Series, Dict[str, Any], str, Path],
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
-    disease_subset: str = "all_30",
+    variant: str = "merlin-22d-v2",
+    disease_subset: str = "manuscript_22",
     include_explanations: bool = True,
     include_all_extracted_features: bool = False,
     top_k_contributors: int = 5,
@@ -404,31 +396,16 @@ def predict_from_features(
 ) -> Dict[str, Any]:
     """
     Standalone Entry Point 1: Predict CT-IDP disease probabilities and exact additive
-    log-odds feature attributions from precomputed quantitative features.
-
-    Args:
-        features: DataFrame, Series, dict, or path to `.parquet` / `.csv` / `.json`.
-        model_source: Optional local bundle dir or HuggingFace repo ID (`None` uses bundled `merlin-30d-v2`).
-        variant: Model variant name (default: `"merlin-30d-v2"`).
-        disease_subset: `"all_30"` (all 30 trained models) or `"manuscript_22"` (22 manuscript findings).
-        include_explanations: Include per-disease additive log-odds decomposition per case.
-        include_all_extracted_features: Include all columns in `quantitative_features` (else the 331 model features).
-        top_k_contributors: Number of top non-zero feature contributors per disease (`0` = all non-zero contributors).
-        case_id_col: Column name for case identifier (default: `"case_id"`).
-
-    Returns:
-        JSON-serializable dict adhering to `ct_idp.inference.v1`.
+    log-odds feature attributions across the 22 prespecified manuscript findings.
     """
     t0 = time.perf_counter()
     df = _coerce_features_dataframe(features, case_id_col=case_id_col)
     clf = CTIDPClassifier.from_pretrained(repo_or_dir=model_source, variant=variant)
 
-    if disease_subset == "manuscript_22":
+    if disease_subset in {"manuscript_22", "all_22", "all_30"}:
         target_diseases = [d for d in MANUSCRIPT_22_DISEASES if d in clf.diseases]
-    elif disease_subset == "all_30":
-        target_diseases = list(clf.diseases)
     else:
-        raise ValueError(f"Unknown disease_subset='{disease_subset}'. Choose 'all_30' or 'manuscript_22'.")
+        raise ValueError(f"Unknown disease_subset='{disease_subset}'. Use 'manuscript_22'.")
 
     req_set = set(clf.required_features)
     present_req = sorted(req_set & set(df.columns))
@@ -436,7 +413,7 @@ def predict_from_features(
     warnings: List[str] = []
     if len(present_req) == 0:
         raise ValueError(
-            "Input features contain 0 of the 331 required CT-IDP feature columns. "
+            "Input features contain 0 of the 260 required CT-IDP feature columns. "
             "Check column names against CTIDPClassifier.required_features."
         )
     if missing_req:
@@ -521,8 +498,8 @@ def predict_from_ct_and_masks(
     mapping_csv: Optional[Union[str, Path]] = None,
     fast_extractors: bool = True,
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
-    disease_subset: str = "all_30",
+    variant: str = "merlin-22d-v2",
+    disease_subset: str = "manuscript_22",
     include_explanations: bool = True,
     include_all_extracted_features: bool = True,
     top_k_contributors: int = 5,
@@ -712,8 +689,8 @@ def predict_from_raw_ct(
     work_dir: Optional[Union[str, Path]] = None,
     fast_extractors: bool = True,
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
-    disease_subset: str = "all_30",
+    variant: str = "merlin-22d-v2",
+    disease_subset: str = "manuscript_22",
     include_explanations: bool = True,
     include_all_extracted_features: bool = True,
     top_k_contributors: int = 5,
@@ -789,7 +766,7 @@ def compute_conditional_response_curve(
     grid_values: Optional[List[float]] = None,
     n_points: int = 100,
     model_source: Optional[Union[str, Path]] = None,
-    variant: str = "merlin-30d-v2",
+    variant: str = "merlin-22d-v2",
 ) -> Dict[str, Any]:
     """
     Compute the 1D conditional response curve of `CTIDPClassifier` for `disease`

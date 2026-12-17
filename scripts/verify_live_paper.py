@@ -2,7 +2,7 @@
 """
 Cryptographic Live Paper Verification for CT-IDP on Stanford MERLIN (n = 5,082 Official Test Split).
 
-Verifies the locked test split SHA-256 hash and reproduces the published 0.8444 30-disease Macro-AUROC.
+Verifies the locked test split SHA-256 hash and reproduces the published 0.896517 (0.897) 22-finding Macro-AUROC.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from ct_idp import CTIDPClassifier, DEFAULT_HF_REPO
 
 OFFICIAL_TEST_SPLIT_SHA256 = "65c040c828c0008f6902496e30da63a9588a62cc2cd6eef6d0a89fce495c84b2"
-PUBLISHED_MACRO_AUROC = 0.844411
+PUBLISHED_MACRO_AUROC = 0.896517
 
 
 def main() -> None:
@@ -33,7 +33,7 @@ def main() -> None:
     ap.add_argument("--test-ids", type=Path, default=REPO_ROOT / "splits" / "test_ids.txt")
     ap.add_argument("--model-source", type=str, default=DEFAULT_HF_REPO,
                     help=f"HuggingFace repo ID (default: {DEFAULT_HF_REPO}) or local bundle directory")
-    ap.add_argument("--variant", type=str, default="merlin-30d-v2")
+    ap.add_argument("--variant", type=str, default="merlin-22d-v2")
     ap.add_argument("--output-json", type=Path, default=None)
     args = ap.parse_args()
 

@@ -28,7 +28,7 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
 
 
 class CTIDPClassifier:
-    """Interpretable 30-disease CT-IDP classifier with exact per-feature log-odds attribution."""
+    """Interpretable 22-finding CT-IDP classifier with exact per-feature log-odds attribution."""
 
     def __init__(
         self,
@@ -57,9 +57,11 @@ class CTIDPClassifier:
     def from_pretrained(
         cls,
         repo_or_dir: Optional[Union[str, Path]] = None,
-        variant: str = "merlin-30d-v2",
+        variant: str = "merlin-22d-v2",
         token: Optional[str] = None,
     ) -> "CTIDPClassifier":
+        if variant == "merlin-30d-v2":
+            variant = "merlin-22d-v2"
         if repo_or_dir is None:
             env_dir = os.environ.get("CT_IDP_RELEASE_DIR")
             if env_dir and Path(env_dir).is_dir():

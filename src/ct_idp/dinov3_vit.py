@@ -255,11 +255,11 @@ def predict_dinov3_from_ct(
     case_id: Optional[str] = None,
     model_source: Optional[Union[str, Path]] = None,
     device: str = "gpu",
-    disease_subset: str = "all_30",
+    disease_subset: str = "manuscript_22",
 ) -> Dict[str, Any]:
     """
-    Standalone DINOv3 ViT-B/16 Comparator Entry Point: Predict 30 CT disease probabilities
-    directly from a raw 3D CT NIfTI volume (no organ segmentation required; ~1.5 s on GPU).
+    Standalone DINOv3 ViT-B/16 Comparator Entry Point: Predict the 22 prespecified CT-IDP
+    manuscript disease probabilities directly from a raw 3D CT NIfTI volume (~1.5 s on GPU).
     """
     t0 = time.perf_counter()
     resolved_case_id = case_id or Path(ct_path).name.replace(".nii.gz", "").replace(".nii", "")
@@ -271,12 +271,10 @@ def predict_dinov3_from_ct(
     all_probs = clf.predict_ct_array(vol_b1dhw)
     t_pred = time.perf_counter() - t1
 
-    if disease_subset == "manuscript_22":
+    if disease_subset in {"manuscript_22", "all_22"}:
         target_diseases = [d for d in MANUSCRIPT_22_DISEASES if d in all_probs]
-    elif disease_subset == "all_30":
-        target_diseases = list(clf.diseases)
     else:
-        raise ValueError(f"Unknown disease_subset='{disease_subset}'. Choose 'all_30' or 'manuscript_22'.")
+        raise ValueError(f"Unknown disease_subset='{disease_subset}'. Use 'manuscript_22'.")
 
     return {
         "schema_version": SCHEMA_VERSION,

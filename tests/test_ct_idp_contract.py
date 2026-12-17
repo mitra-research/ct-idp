@@ -50,8 +50,8 @@ def test_bundled_weights_and_predict_from_features() -> None:
     from ct_idp import CTIDPClassifier, MANUSCRIPT_22_DISEASES, predict_from_features
 
     clf = CTIDPClassifier.from_pretrained()
-    assert len(clf.diseases) == 30
-    assert len(clf.required_features) == 331
+    assert len(clf.diseases) == 22
+    assert len(clf.required_features) == 260
 
     avg_row = {"case_id": "case_avg", **{k: v["mean"] for k, v in clf.feature_stats.items()}}
     big_liver = dict(avg_row)
@@ -63,7 +63,7 @@ def test_bundled_weights_and_predict_from_features() -> None:
     assert res["schema_version"] == "ct_idp.inference.v1"
     assert res["entry_point"] == "predict_from_features"
     assert res["n_cases"] == 2
-    assert res["validation"]["n_present_model_features"] == 331
+    assert res["validation"]["n_present_model_features"] == 260
     assert not res["validation"]["imputed_with_training_mean"]
 
     p_avg = res["cases"][0]["probabilities"]["hepatomegaly"]
@@ -128,7 +128,7 @@ def test_predict_from_ct_and_masks_and_validation(tmp_path: Path) -> None:
     qf = res["cases"][0]["quantitative_features"]
     assert qf["liver_volume_cc"] > 0
     assert qf["cyst_right_volume_cc"] > 0
-    assert len(res["cases"][0]["probabilities"]) == 30
+    assert len(res["cases"][0]["probabilities"]) == 22
 
     # Validation failure on mismatched mask dimensions
     bad_seg = tmp_path / "bad_seg.nii.gz"
@@ -176,10 +176,9 @@ def test_conditional_response_and_reproducibility_functions(tmp_path: Path) -> N
 
     s8 = recompute_model_sparsity_summary()
     assert s8["computation_kind"] == "trained_parameter_structural_analysis"
-    assert s8["n_total_modeled_diseases"] == 30
-    assert s8["n_manuscript_22_diseases"] == 22
-    assert s8["n_unique_cv_selected_features_30d"] == 331
-    assert s8["n_unique_nonzero_features_30d"] == 316
+    assert s8["n_manuscript_diseases"] == 22
+    assert s8["n_unique_cv_selected_features"] == 260
+    assert s8["n_unique_nonzero_features"] == 250
 
     # Synthetic 20-case cohort evaluation check
     clf = CTIDPClassifier.from_pretrained()

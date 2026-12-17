@@ -1,12 +1,14 @@
 # CT-IDP Model Weights Registry (MITRA & HuggingFace Hub)
 huggingface_repo: "mitra-research/ct-idp"
+dinov3_comparator_repo: "mitra-research/ct-idp-dinov3-vitb16"
 local_release_dir: "${CT_IDP_RELEASE_DIR:-./releases/ct-idp}"
 
 variants:
-  merlin-30d-v2:
-    hf_subpath: "merlin-30d-v2"
-    merlin_test_macro_auroc: 0.8444
-    n_diseases: 30
+  merlin-22d-v2:
+    hf_subpath: "merlin-22d-v2"
+    merlin_test_macro_auroc: 0.8965
+    merlin_test_macro_ap: 0.7134
+    n_diseases: 22
     segmentation_backend_published: "totalsegmentator"
     compatible_segmentation_backends:
       - "totalsegmentator"
