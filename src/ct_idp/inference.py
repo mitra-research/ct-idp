@@ -11,7 +11,9 @@ Also provides `compute_conditional_response_curve(...)` reproducing Manuscript 1
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import tempfile
 import time
 from pathlib import Path
@@ -575,6 +577,128 @@ def predict_from_ct_and_masks(
 # Entry Point 3: Raw CT NIfTI -> TotalSegmentator -> Features -> Predictions
 # ============================================================================
 
+@contextlib.contextmanager
+def _zerogpu_daemon_safe_nnunet():
+    """
+    Compatibility guard for daemonic worker environments (e.g., Hugging Face ZeroGPU `@spaces.GPU`),
+    where `multiprocessing.current_process().daemon` is True and spawning child OS processes
+    inside `nnunetv2` raises `AssertionError: daemonic processes are not allowed to have children`.
+
+    When active in a daemonic worker, replaces `nnunetv2.utilities.utils.Pool` with Python's
+    thread-backed `multiprocessing.dummy.Pool` and routes `nnUNetPredictor.predict_from_files`
+    to single-process sequential execution with identical numerical outputs.
+    """
+    import multiprocessing as _mp
+
+    is_daemon = bool(getattr(_mp.current_process(), "daemon", False))
+    if not is_daemon:
+        yield False
+        return
+
+    import types as _types
+    from multiprocessing.dummy import Pool as _ThreadPool
+    import torch as _torch
+    from totalsegmentator.config import setup_nnunet as _setup_nnunet
+
+    _setup_nnunet()
+    import totalsegmentator.nnunet  # ensure any totalsegmentator runtime patches load first
+    import nnunetv2.utilities.utils as _nutils
+    import nnunetv2.inference.predict_from_raw_data as _npred
+    from nnunetv2.inference.export_prediction import (
+        convert_predicted_logits_to_segmentation_with_correct_shape,
+        export_prediction_from_logits,
+    )
+    from nnunetv2.inference.sliding_window_prediction import compute_gaussian
+    from nnunetv2.utilities.helpers import empty_cache
+
+    orig_pool = getattr(_nutils, "Pool", None)
+    orig_init = _npred.nnUNetPredictor.__init__
+
+    def _seq_predict_from_files(
+        self,
+        list_of_lists_or_source_folder,
+        output_folder_or_list_of_truncated_output_files,
+        save_probabilities: bool = False,
+        overwrite: bool = True,
+        num_processes_preprocessing: int = 1,
+        num_processes_segmentation_export: int = 1,
+        folder_with_segs_from_prev_stage: Optional[str] = None,
+        num_parts: int = 1,
+        part_id: int = 0,
+    ):
+        if isinstance(output_folder_or_list_of_truncated_output_files, str):
+            os.makedirs(output_folder_or_list_of_truncated_output_files, exist_ok=True)
+        elif isinstance(output_folder_or_list_of_truncated_output_files, list) and output_folder_or_list_of_truncated_output_files:
+            os.makedirs(os.path.dirname(output_folder_or_list_of_truncated_output_files[0]), exist_ok=True)
+
+        lists_in, out_trunc, seg_prev = self._manage_input_and_output_lists(
+            list_of_lists_or_source_folder,
+            output_folder_or_list_of_truncated_output_files,
+            folder_with_segs_from_prev_stage,
+            overwrite,
+            part_id,
+            num_parts,
+            save_probabilities,
+        )
+        if len(lists_in) == 0:
+            return []
+
+        label_manager = self.plans_manager.get_label_manager(self.dataset_json)
+        preprocessor = self.configuration_manager.preprocessor_class(verbose=self.verbose)
+        if out_trunc is None:
+            out_trunc = [None] * len(lists_in)
+        if seg_prev is None:
+            seg_prev = [None] * len(lists_in)
+
+        ret = []
+        for li, of, sps in zip(lists_in, out_trunc, seg_prev):
+            data, _seg, data_props = preprocessor.run_case(
+                li,
+                sps,
+                self.plans_manager,
+                self.configuration_manager,
+                self.dataset_json,
+            )
+            pred = self.predict_logits_from_preprocessed_data(_torch.from_numpy(data)).cpu()
+            if of is not None:
+                export_prediction_from_logits(
+                    pred,
+                    data_props,
+                    self.configuration_manager,
+                    self.plans_manager,
+                    self.dataset_json,
+                    of,
+                    save_probabilities,
+                )
+            else:
+                ret.append(
+                    convert_predicted_logits_to_segmentation_with_correct_shape(
+                        pred,
+                        self.plans_manager,
+                        self.configuration_manager,
+                        label_manager,
+                        data_props,
+                        save_probabilities,
+                    )
+                )
+        compute_gaussian.cache_clear()
+        empty_cache(self.device)
+        return ret
+
+    def _patched_init(self, *args, **kwargs):
+        orig_init(self, *args, **kwargs)
+        self.predict_from_files = _types.MethodType(_seq_predict_from_files, self)
+
+    _nutils.Pool = _ThreadPool
+    _npred.nnUNetPredictor.__init__ = _patched_init
+    try:
+        yield True
+    finally:
+        if orig_pool is not None:
+            _nutils.Pool = orig_pool
+        _npred.nnUNetPredictor.__init__ = orig_init
+
+
 def run_totalsegmentator_for_ct_idp(
     ct_path: Union[str, Path],
     output_dir: Union[str, Path],
@@ -649,17 +773,49 @@ def run_totalsegmentator_for_ct_idp(
     body_p = out_root / "totalseg_body.nii.gz"
     cyst_p = out_root / "totalseg_kidney_cysts.nii.gz"
 
-    t0 = time.perf_counter()
-    totalsegmentator(input=str(effective_ct_p), output=str(seg_p), ml=True, task="total", fast=fast, device=ts_device, quiet=quiet)
-    t_total = time.perf_counter() - t0
+    with _zerogpu_daemon_safe_nnunet() as is_daemon_worker:
+        n_save = 1 if is_daemon_worker else 6
+        t0 = time.perf_counter()
+        totalsegmentator(
+            input=str(effective_ct_p),
+            output=str(seg_p),
+            ml=True,
+            nr_thr_resamp=1,
+            nr_thr_saving=n_save,
+            task="total",
+            fast=fast,
+            device=ts_device,
+            quiet=quiet,
+        )
+        t_total = time.perf_counter() - t0
 
-    t1 = time.perf_counter()
-    totalsegmentator(input=str(effective_ct_p), output=str(body_p), ml=True, task="body", fast=False, device=ts_device, quiet=quiet)
-    t_body = time.perf_counter() - t1
+        t1 = time.perf_counter()
+        totalsegmentator(
+            input=str(effective_ct_p),
+            output=str(body_p),
+            ml=True,
+            nr_thr_resamp=1,
+            nr_thr_saving=n_save,
+            task="body",
+            fast=False,
+            device=ts_device,
+            quiet=quiet,
+        )
+        t_body = time.perf_counter() - t1
 
-    t2 = time.perf_counter()
-    totalsegmentator(input=str(effective_ct_p), output=str(cyst_p), ml=True, task="kidney_cysts", fast=False, device=ts_device, quiet=quiet)
-    t_cyst = time.perf_counter() - t2
+        t2 = time.perf_counter()
+        totalsegmentator(
+            input=str(effective_ct_p),
+            output=str(cyst_p),
+            ml=True,
+            nr_thr_resamp=1,
+            nr_thr_saving=n_save,
+            task="kidney_cysts",
+            fast=False,
+            device=ts_device,
+            quiet=quiet,
+        )
+        t_cyst = time.perf_counter() - t2
 
     return {
         "totalsegmentator_version": ts_version,
